@@ -198,6 +198,11 @@ const LENGTH = 72 * 60, PART = LENGTH / 4;      // 畫面捲動 72 秒，分 4 �
 const SAFE = 60, FALL = 40;                     // 暈完後的無敵時間、橡實掉落時間
 const LAND_P = 380, FINISH_P = 300;             // 橡實在前方多遠落地、最後終點線停在哪
 const BONUS = [10, 6, 3, 0];                    // 到終點的名次加分
+const STAR_X = 48, STAR_D = 36;                 // 離星星多近就算撿到：左右、前後
+// 給落後的人：落後第一名 BEHIND 以上才會看到加速鞋；最後一名才會看到大星星。一個人玩時都不會出現
+const BEHIND = 50, BIG_STAR = 3;
+const BOOST = 90, BOOST_UP = 1.2, BOOST_GAP = 12;       // 加速多久、每幀往前多少、最多追到離第一名多近
+const BUBBLE_HITS = 2, BUBBLE_TIME = 600;       // 這段時間內連撞幾次，就送一個泡泡
 const BODY = 14, DEEP = 8;                      // 角色的碰撞範圍：左右、前後
 
 // v0→v1：捲動速度；jump、g：跳躍；gap：每排障礙的間隔；hole：缺口寬度；shift：缺口一次最多移多遠
@@ -243,12 +248,14 @@ const partAt = t => clamp(Math.floor(t / PART), 0, 3);
 
 /** r = {k, seed, easy, t0}；回傳這一局的賽道 */
 function makeRound(r) {
-  const G = { ...r, ...(r.easy ? EASY : HARD), things: [], stars: [] }, rnd = randomFrom(r.seed);
+  const G = { ...r, ...(r.easy ? EASY : HARD), things: [], stars: [], gifts: [] }, rnd = randomFrom(r.seed);
   const range = (a, b) => a + (b - a) * rnd(), pick = list => list[Math.floor(rnd() * list.length)];
   const star = (x, d) => G.stars.push({ id: G.stars.length, x, d });
   G.finish = camera(G, LENGTH) + FINISH_P;
 
   let last = "", hole = W / 2;                  // hole：這一排的缺口在哪
+  const luck = randomFrom(r.seed ^ 0x5bd1e995);  // 禮物用另一串亂數，不影響障礙
+  let nextGift = 480;
   for (let tick = 170; tick < LENGTH - 60;) {
     const rows = PARTS[partAt(tick)].rows;
     let row = pick(rows);
@@ -290,6 +297,11 @@ function makeRound(r) {
     if (rnd() < 0.6 && tick + gap < LENGTH - 30) {
       const mid = camera(G, tick + gap / 2) + REF, x = range(50, W - 50);
       for (const k of [-38, 0, 38]) star(x, mid + k);
+    }
+    // 給落後者的禮物：放在兩排障礙中間、缺口附近，加速鞋和大星星輪流
+    if (tick >= nextGift && tick + gap < LENGTH - 260) {
+      G.gifts.push({ id: G.gifts.length, kind: G.gifts.length % 2 ? "big" : "shoe", x: clamp(hole + (luck() - 0.5) * 120, 45, W - 45), d: camera(G, tick + gap / 2) + REF });
+      nextGift = tick + 330;
     }
     tick += gap;
   }
@@ -474,7 +486,9 @@ function handle(m, old) {
     if (Number.isFinite(m.p)) o.toP = clamp(m.p, 0, FINISH_P + 60);
     o.jump = Number.isFinite(m.j) ? m.j : -1e9;
     o.stun = !!m.u;
-    o.stars = Number.isInteger(m.s) ? clamp(m.s, 0, G.stars.length) : 0;
+    o.stars = Number.isInteger(m.s) ? clamp(m.s, 0, G.stars.length + G.gifts.length * BIG_STAR) : 0;
+    o.boost = !!(m.b & 1);
+    o.bubble = !!(m.b & 2);
     o.done = Number.isInteger(m.f) ? m.f : null;
   }
 }
@@ -624,8 +638,9 @@ document.addEventListener("visibilitychange", () => {
 
 // ================================================================ 這一局：我自己的角色
 let others = {}, P = null;      // P：我的狀態
-const stranger = id => ({ x: startX(id), to: startX(id), p: START_P, toP: START_P, at: 0, y: 0, jump: -1e9, stun: false, stars: 0, done: null });
-const stateOf = id => id === me ? { stars: P.got.size, done: P.done } : others[id] || stranger(id);
+const stranger = id => ({ x: startX(id), to: startX(id), p: START_P, toP: START_P, at: 0, y: 0, jump: -1e9, stun: false, boost: false, bubble: false, stars: 0, done: null });
+const starsOf = P => P.got.size + P.extra;
+const stateOf = id => id === me ? { stars: starsOf(P), done: P.done } : others[id] || stranger(id);
 
 function newRound() {
   G = makeRound(R.round);
@@ -635,7 +650,9 @@ function newRound() {
   said = "";
   const t = Math.floor(gameTime());
   // px、pp：上一幀的位置；got：拿過的星星；want：什麼時候按了跳；done：第幾幀過終點
-  P = { t, x: startX(me), px: startX(me), p: START_P, pp: START_P, jump: -1e9, stun: -1e9, safe: t + SAFE, want: -1e9, got: new Set(), done: null };
+  P = { t, x: startX(me), px: startX(me), p: START_P, pp: START_P, jump: -1e9, stun: -1e9, safe: t + SAFE, want: -1e9, got: new Set(), done: null,
+    // extra：大星星的分數；gifts：每個禮物我看不看得到；boost：加速到第幾幀；hits：最近連撞幾次；lead：第一名的位置；last：我是不是最後
+    extra: 0, gifts: new Map(), boost: -1e9, hits: 0, hitAt: -1e9, bubble: false, lead: null, last: false };
 }
 /** 往前算一幀。dir：-1 往左、0、1 往右 */
 function step(G, P, dir) {
@@ -650,6 +667,7 @@ function step(G, P, dir) {
     if (!stunned) P.x = clamp(P.x + dir * MOVE, MIN_X, MAX_X);
     // 跑得順就慢慢往前，暈的時候退後。畫面停下來之後，大家自動往終點跑
     if (stunned) P.p -= HIT_BACK / G.stun; else if (t > 0) P.p += DRIFT;
+    if (t < P.boost && P.lead !== null) P.p += clamp(P.lead - BOOST_GAP - P.p, 0, BOOST_UP);
     if (stopped) P.p += G.v1; else P.p = clamp(P.p, 0, MAX_P);
   }
   let up = arc(G, t - P.jump) > 0;
@@ -659,10 +677,26 @@ function step(G, P, dir) {
   if (P.done !== null || t < 0) return;
   if (t >= P.safe) {
     const o = G.things.find(o => touches(o, t, P.x, d, y));
-    if (o) { P.stun = t + G.stun; P.safe = P.stun + SAFE; P.events.push(["hit", o.kind]); }
+    if (o && P.bubble) { P.bubble = false; P.hits = 0; P.safe = t + SAFE; P.events.push(["pop"]); }
+    else if (o) {
+      P.stun = t + G.stun; P.safe = P.stun + SAFE; P.events.push(["hit", o.kind]);
+      P.hits = t - P.hitAt < BUBBLE_TIME ? P.hits + 1 : 1;
+      P.hitAt = t;
+      if (P.hits >= BUBBLE_HITS) { P.bubble = true; P.hits = 0; P.events.push(["bubble"]); }
+    }
   }
   if (t >= P.stun) for (const s of G.stars) {
-    if (!P.got.has(s.id) && Math.abs(s.x - P.x) < 32 && Math.abs(s.d - d) < 22) { P.got.add(s.id); P.p += STAR_UP; P.events.push(["star"]); }
+    if (!P.got.has(s.id) && Math.abs(s.x - P.x) < STAR_X && Math.abs(s.d - d) < STAR_D) { P.got.add(s.id); P.p += STAR_UP; P.events.push(["star"]); }
+  }
+  for (const g of G.gifts) {
+    // 快進到畫面時才決定看不看得到，之後就不變，不會忽然出現或消失
+    if (!P.gifts.has(g.id)) { if (g.d - cam < 620) P.gifts.set(g.id, g.d > d && P.lead !== null && P.lead - P.p >= BEHIND && (g.kind === "shoe" || P.last)); }
+    else if (P.gifts.get(g.id) && t >= P.stun && Math.abs(g.x - P.x) < STAR_X && Math.abs(g.d - d) < STAR_D) {
+      P.gifts.set(g.id, false);
+      if (g.kind === "big") P.extra += BIG_STAR;
+      else { P.boost = t + BOOST; P.safe = Math.max(P.safe, P.boost + 30); }
+      P.events.push([g.kind]);
+    }
   }
   if (d >= G.finish) { P.done = t; P.events.push(["finish"]); }
 }
@@ -676,6 +710,9 @@ function play(now) {            // 把時間補到現在
   }
   P.events = [];
   P.spot = startX(me);
+  const rivals = R.members.filter(m => m.id !== me).map(m => (others[m.id] || stranger(m.id)).toP);
+  P.lead = rivals.length ? Math.max(...rivals) : null;
+  P.last = rivals.every(p => p >= P.p);
   while (P.t < goal) step(G, P, direction());
   for (const [what, kind] of P.events) effect(what, kind, now);
   if (P.events.some(e => e[0] !== "land")) report(true);
@@ -683,7 +720,7 @@ function play(now) {            // 把時間補到現在
 let sent = "", sentAt = 0;
 function report(force) {        // 平常每秒最多送 8 次；跳起來的時候馬上送
   if (!G || !P || me === null) return;
-  const m = { t: "x", k: G.k, x: Math.round(P.x), p: Math.round(P.p), j: P.jump, u: +(P.t < P.stun), s: P.got.size, f: P.done };
+  const m = { t: "x", k: G.k, x: Math.round(P.x), p: Math.round(P.p), j: P.jump, u: +(P.t < P.stun), s: starsOf(P), f: P.done, b: (P.t < P.boost) + 2 * P.bubble };
   const text = JSON.stringify(m), now = performance.now();
   m.n = P.t;                    // 這是第幾幀的位置，衝線時別人才推算得準
   if (text === sent && now - sentAt < 1500 || !force && now - sentAt < 100) return;
@@ -1020,6 +1057,10 @@ function effect(what, kind, now) {
     tone([180, 110], 0.12, "square", 0.05);
     if (navigator.vibrate) navigator.vibrate(100);
   }
+  if (what === "shoe") { add("衝！", 40, 50); tone([440, 660, 880, 1175], 0.06); }
+  if (what === "big") { add("+" + BIG_STAR, 44, 50); tone([784, 1047, 1319, 1568], 0.07); }
+  if (what === "bubble") tone([330, 494, 740], 0.09);
+  if (what === "pop") { add("啵！", 38, 40); tone([900, 500], 0.05); }
   if (what === "finish") { add("🎉", 56, 50); cheer(); }
 }
 
@@ -1181,6 +1222,15 @@ function drawThing(o, x, y, t, now) {
   ctx.restore();
 }
 
+function drawGift(g, y, now) {   // 只有自己看得到的禮物，後面有一圈光
+  const up = 24 + Math.sin(now / 180) * 4;
+  shade(g.x, y + 3, 20, 7);
+  oval(g.x, y - up, 32 + Math.sin(now / 120) * 3, 32 + Math.sin(now / 120) * 3); ctx.fillStyle = g.kind === "shoe" ? "#ffb347aa" : "#fff27acc"; ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke();
+  text(g.kind === "shoe" ? "👟" : "🌟", g.x, y - up, 44);
+  if (g.kind === "big") text("+" + BIG_STAR, g.x + 24, y - up + 20, 22, "#d9480f", "#fff");
+}
+
 function drawRunner(m, x, ground, y, s, run, now) {
   const c = COLORS[m.id], air = y > 0, lift = y * 0.42, big = 1 + y / 330, small = 1 - y / 260;
   // 腳下的彩色圓圈是玩家顏色，也標出會落在哪裡；跳越高影子越小
@@ -1188,6 +1238,11 @@ function drawRunner(m, x, ground, y, s, run, now) {
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.stroke();
   ctx.strokeStyle = c; ctx.lineWidth = 3.5; ctx.stroke();
   shade(x, ground + 2, 19 * small, 7 * small, 0.35);
+  if (s.boost) {                                // 加速：後面拖著風
+    ctx.strokeStyle = "#ff9f1c"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath();
+    for (const k of [-16, 0, 16]) { const n = (now / 6 + k * 9 + 200) % 26; ctx.moveTo(x + k, ground + 14 + n); ctx.lineTo(x + k, ground + 30 + n + (k ? 0 : 12)); }
+    ctx.stroke();
+  }
   const still = air || s.stand || s.stun;
   const hop = still ? 0 : Math.abs(Math.sin(run)) * 5;            // 跑步：小彈跳加左右輕輕搖
   const tilt = s.stun ? Math.sin(now / 70) * 0.18 : still ? 0 : Math.sin(run) * 0.12;
@@ -1199,6 +1254,11 @@ function drawRunner(m, x, ground, y, s, run, now) {
   ctx.rotate(tilt);
   text(s.stun ? "😵" : FACES[m.f], 0, -25, 54);
   ctx.restore();
+  if (s.bubble) {                               // 泡泡保護
+    oval(0, -26, 35, 35); ctx.fillStyle = "#9fdcff4d"; ctx.fill();
+    ctx.strokeStyle = "#3f9be8"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(0, -26, 27, 3.5, 4.4); ctx.stroke();
+  }
   if (s.crown) text("👑", 0, -61, 24);
   if (m.id === me) {
     const ay = (s.crown ? -78 : -58) + Math.sin(now / 200) * 3;
@@ -1237,7 +1297,7 @@ function frame() {
   }
   // 自己：在兩次計算之間補位置，看起來才順。別人：用他起跳的時間算高度，網路慢也跳在對的地方
   const f = clamp(t - P.t, 0, 1);
-  const mine = { x: P.px + (P.x - P.px) * f, p: P.pp + (P.p - P.pp) * f, y: arc(G, t - P.jump), stun: t < P.stun, blink: t >= P.stun && t < P.safe && P.stun > 0, done: P.done, stars: P.got.size };
+  const mine = { x: P.px + (P.x - P.px) * f, p: P.pp + (P.p - P.pp) * f, y: arc(G, t - P.jump), stun: t < P.stun, blink: t >= P.stun && t >= P.boost && t < P.safe && P.safe > 60 + SAFE, boost: t < P.boost, bubble: P.bubble, done: P.done, stars: starsOf(P) };
   const all = R.members.map(m => {
     if (m.id === me) return { m, ...mine };
     const o = others[m.id] || (others[m.id] = stranger(m.id));
@@ -1247,7 +1307,7 @@ function frame() {
     const toP = run ? Math.max(o.toP, Math.min(o.toP + run, FINISH_P)) : o.toP;
     o.p += (toP - o.p) * (1 - Math.pow(run ? 0.6 : 0.8, dt));
     o.y += (arc(G, t - o.jump) - o.y) * (1 - Math.pow(0.5, dt));
-    return { m, x: o.x, p: o.p, y: o.y < 1 ? 0 : o.y, stun: o.stun, done: o.done, stars: o.stars };
+    return { m, x: o.x, p: o.p, y: o.y < 1 ? 0 : o.y, stun: o.stun, boost: o.boost, bubble: o.bubble, done: o.done, stars: o.stars };
   });
   const lead = [...all].sort((a, b) => b.p - a.p);
 
@@ -1263,10 +1323,14 @@ function frame() {
     const y = cam - s.d;
     if (y > top - 30 && y < bottom + 30 && !P.got.has(s.id)) list.push([y, () => { shade(s.x, y + 3, 10, 4); text("⭐", s.x, y - 16 + Math.sin(now / 300 + s.id) * 3, 28); }]);
   }
+  for (const g of G.gifts) if (P.gifts.get(g.id)) {
+    const y = cam - g.d;
+    if (y > top - 40 && y < bottom + 40) list.push([y, () => drawGift(g, y, now)]);
+  }
   for (const p of all) {
     const crown = t > 0 && all.length > 1 && lead[0] === p && p.p - lead[1].p > 4 && t < LENGTH;
     const stand = t < 0 || p.done !== null && t > p.done + 40;
-    list.push([(p.y > 12 ? 1e5 : 0) + (p.m.id === me ? 2 : 0) - p.p, () => drawRunner(p.m, p.x, -p.p, p.y, { stun: p.stun, blink: p.blink, crown, stand }, (cam + p.p) / 18, now)]);
+    list.push([(p.y > 12 ? 1e5 : 0) + (p.m.id === me ? 2 : 0) - p.p, () => drawRunner(p.m, p.x, -p.p, p.y, { stun: p.stun, blink: p.blink, boost: p.boost, bubble: p.bubble, crown, stand }, (cam + p.p) / 18, now)]);
     const chip = $("chips").querySelector(`[data-id="${p.m.id}"]`), label = `${FACES[p.m.f]}${p.stars}`;
     if (chip && chip.textContent !== label) chip.textContent = label;
   }
