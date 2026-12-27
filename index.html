@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>動物跑酷</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🏁</text></svg>">
+<style>
+:root { --ink: #2b2a4c; --card: #fffdf6; --go: #d9480f; --soft: #6d6b86; --pick: #ffd866; --hover: #e8f1ff; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #a9def0; color: var(--ink);
+  font: 18px/1.5 "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+button, input { font: inherit; color: inherit; border: 3px solid var(--ink); border-radius: 14px; background: #fff; }
+button { padding: 10px 16px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); }
+button:active { transform: translateY(2px); }
+button:focus-visible, input:focus-visible { outline: 4px solid #2b7de0; outline-offset: 2px; }
+button:disabled { opacity: .6; cursor: default; }
+.main { background: var(--go); color: #fff; font-size: 24px; padding: 14px; }
+.main:hover { background: #b93a08; }
+
+#menu { position: fixed; inset: 0; overflow: auto; display: grid; place-items: center; padding: 14px; touch-action: auto; }
+#menu section { width: min(420px, 100%); background: var(--card); border: 4px solid var(--ink); border-radius: 24px; padding: 22px; display: grid; gap: 14px; }
+h1 { margin: 0; font-size: 52px; line-height: 1.1; font-weight: 900; }
+h2 { margin: 0; font-size: 26px; font-weight: 900; line-height: 1.25; }
+#menu section > * { min-width: 0; }
+#menu p { margin: 0; }
+form { display: grid; gap: 8px; }
+label { font-weight: 700; font-size: 16px; }
+input { padding: 10px 12px; width: 100%; min-width: 0; user-select: text; -webkit-user-select: text; }
+.row { display: flex; gap: 8px; }
+.head { justify-content: space-between; align-items: center; }
+.head .mute { width: 46px; height: 46px; padding: 0; flex: none; }
+#error { color: #b3261e; font-weight: 800; }
+#error:empty, #resultText:empty { display: none; }
+#roomCode { letter-spacing: .08em; }
+
+#players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+#players li { border: 3px solid; border-radius: 14px; background: #fff; padding: 6px 2px; text-align: center; font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#players li span { display: block; font-size: 34px; line-height: 1.2; }
+#players li.empty { border-style: dashed; border-color: #c3c1d3; background: none; color: var(--soft); }
+#players li.empty span { filter: grayscale(1); opacity: .35; }
+#players li.me { background: #fff1c4; }
+.faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.faces button { padding: 0; border-width: 3px; border-color: transparent; background: none; font-size: 30px; line-height: 1.45; min-width: 0; }
+.faces button:hover { background: var(--hover); }
+.faces button[aria-pressed="true"] { background: var(--pick); border-color: var(--ink); }
+
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick button { padding: 8px; }
+.pick span { margin-right: 8px; font-size: 24px; vertical-align: -2px; }
+.pick button[aria-pressed="true"] { background: var(--pick); }
+.pick button[aria-pressed="false"] { border-color: #c3c1d3; color: var(--soft); }
+
+#scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#scores li { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 4px 14px; font-weight: 800; }
+#scores li.top { background: var(--pick); }
+#scores span { font-size: 32px; line-height: 1.3; }
+#scores small { margin-left: auto; font-size: 15px; font-weight: 700; color: var(--soft); white-space: nowrap; }
+#scores li.top small { color: var(--ink); }
+#scores b { font-size: 24px; font-variant-numeric: tabular-nums; min-width: 1.6em; text-align: right; }
+
+#hud { position: fixed; inset: 0 0 auto; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; pointer-events: none;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); }
+#hud button { pointer-events: auto; width: 46px; height: 46px; padding: 0; grid-row: 1; }
+#chips { grid-row: 1; display: flex; gap: 6px; min-width: 0; }
+#chips div { display: flex; align-items: center; gap: 3px; border: 3px solid; border-radius: 12px; background: var(--card); padding: 0 6px; font-weight: 900; font-size: 19px; line-height: 34px; font-variant-numeric: tabular-nums; }
+#chips div { white-space: nowrap; }
+@media (max-width: 480px) { #chips { gap: 4px; } #chips div { font-size: 15px; padding: 0 3px; border-width: 2px; } }
+#track { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 6px; font-size: 22px; line-height: 1; }
+#bar { flex: 1; height: 16px; border: 3px solid var(--ink); border-radius: 9px; background: #fff; overflow: hidden; }
+#fill { display: block; height: 100%; width: 0; background: var(--go); }
+
+#pad { position: fixed; inset: auto 0 0; display: none; align-items: flex-end; gap: 10px; pointer-events: none; --size: min(26vw, 118px);
+  padding: 0 max(10px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+@media (any-pointer: coarse) { #pad:not([hidden]) { display: flex; } }
+#pad button { pointer-events: auto; width: var(--size); height: var(--size); padding: 0; border-width: 4px; border-radius: 26px; background: #ffffffd9; display: grid; place-items: center; }
+#pad button.on { background: var(--pick); transform: translateY(3px); }
+#pad svg { width: 56%; height: 56%; fill: var(--ink); }
+#pad .jump { margin-left: auto; width: calc(var(--size) * 1.25); font-size: calc(var(--size) * .36); font-weight: 900; }
+
+#banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; text-align: center; background: var(--card); border: 4px solid var(--ink); border-radius: 24px; padding: 14px 30px; pointer-events: none; width: max-content; max-width: 92vw; }
+#banner b { font-size: 44px; line-height: 1.25; font-weight: 900; }
+#banner span { font-size: 21px; font-weight: 700; }
+#banner span:empty { display: none; }
+@media (max-width: 600px) { #banner { padding: 10px 20px; } #banner b { font-size: 30px; } #banner span { font-size: 18px; } }
+#banner.tip { top: 126px; padding: 4px 18px; opacity: .92; }
+#banner.tip b { font-size: 26px; }
+#banner.tip span { font-size: 18px; }
+
+@media (max-height: 520px) and (min-width: 520px) {
+  #menu section { width: min(660px, 100%); padding: 14px 18px; gap: 8px; }
+  h1 { font-size: 34px; }
+  .main { padding: 8px; font-size: 20px; }
+  #home { grid-template-columns: 1fr 1fr; align-items: start; column-gap: 20px !important; }
+  #home h1, #home > p { grid-column: 1 / -1; }
+  #lobby .faces { grid-template-columns: repeat(12, 1fr); }
+  #lobby .faces button { font-size: 26px; }
+  #players li span { font-size: 26px; }
+  #lobby { grid-template-columns: 1fr 1fr; align-items: center; }
+  #lobby #players, #lobby .faces { grid-column: 1 / -1; }
+  #pad { --size: min(22vh, 118px); padding-bottom: 4px; }
+  #pad button { border-radius: 20px; }
+  #pad .jump { width: calc(var(--size) * 1.9); }
+}
+@media (min-aspect-ratio: 5/4) {
+  #hud { grid-template-columns: auto 1fr auto auto; align-items: start; }
+  #chips { flex-direction: column; }
+  #track { grid-column: 2; grid-row: 1; margin: 10px auto 0; width: min(60vh, 90%); }
+  #banner.tip { left: auto; right: max(12px, env(safe-area-inset-right)); top: 45%; transform: translateY(-50%); max-width: 27vw; }
+}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="chips"></div>
+  <div id="track"><div id="bar"><i id="fill"></i></div>🏁</div>
+  <button class="mute" type="button" aria-label="聲音">🔊</button>
+  <button id="quit" type="button" aria-label="離開">✕</button>
+</div>
+
+<div id="pad" hidden>
+  <button type="button" tabindex="-1" data-key="left" aria-label="往左"><svg viewBox="0 0 24 24"><path d="M17 3v18L4 12z"/></svg></button>
+  <button type="button" tabindex="-1" data-key="right" aria-label="往右"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button>
+  <button type="button" tabindex="-1" data-key="jump" class="jump">跳</button>
+</div>
+
+<div id="banner" hidden><b id="bannerBig"></b><span id="bannerSmall"></span></div>
+
+<main id="menu">
+  <section id="home">
+    <h1>動物跑酷</h1>
+    <p id="homeText"></p>
+    <form id="nameForm">
+      <label for="name">名字（可以不填）</label>
+      <input id="name" maxlength="8" autocomplete="off">
+      <label>選角色</label>
+      <div class="faces" role="group" aria-label="選角色"></div>
+      <button id="enter" class="main" type="submit">開房間</button>
+    </form>
+    <form id="codeForm">
+      <label for="code">已經有房號？</label>
+      <div class="row"><input id="code" maxlength="4" autocomplete="off" inputmode="numeric" placeholder="4 個數字"><button id="joinCode" type="submit">加入</button></div>
+    </form>
+    <p id="error" role="alert"></p>
+  </section>
+
+  <section id="lobby" hidden>
+    <div class="row head"><h2>房間 <span id="roomCode"></span></h2><button class="mute" type="button" aria-label="聲音">🔊</button></div>
+    <div class="row"><input id="link" readonly aria-label="房間網址"><button id="copy" type="button">複製網址</button></div>
+    <ul id="players"></ul>
+    <div class="faces" role="group" aria-label="換角色"></div>
+    <div class="pick" role="group" aria-label="難度">
+      <button type="button" data-easy="true"><span>🐢</span>慢慢來</button>
+      <button type="button" data-easy="false"><span>🐇</span>快一點</button>
+    </div>
+    <button id="start" class="main" type="button">開始跑</button>
+  </section>
+
+  <section id="result" hidden>
+    <div class="row head"><h2 id="resultTitle"></h2><button class="mute" type="button" aria-label="聲音">🔊</button></div>
+    <p id="resultText"></p>
+    <ol id="scores"></ol>
+    <button id="again" class="main" type="button">再跑一次</button>
+    <button id="back" type="button">回房間</button>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const COLORS = ["#ef5da8", "#c98a2b", "#3aa655", "#3f7fe0"];
+const FACES = ["🐰", "🐻", "🐸", "🐱", "🐶", "🐼", "🦊", "🐯", "🐷", "🐵", "🐥", "🦄"];
+const ANIMALS = ["兔子", "小熊", "青蛙", "貓咪", "小狗", "熊貓", "狐狸", "老虎", "小豬", "猴子", "小雞", "獨角獸"];
+const INK = "#2b2a4c";
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ================================================================ 規則
+// 時間單位是「幀」，一秒 60 幀。畫面捲到哪、障礙在哪，全由 seed 和時間決定，
+// 所以每台裝置各自算也會看到一樣的賽道。撞到沒有只由自己的裝置判定，網路慢也不影響手感。
+//
+// 角色往畫面上方跑。x 是左右（0~W），d 是賽道上的距離（往上為正），y 是跳起來的高度。
+// 角色在賽道上的距離 = 畫面捲動量 + p；p 是他在畫面上跑得多前面（0~MAX_P）。
+
+const W = 400;                                  // 賽道寬度
+const MIN_X = 24, MAX_X = 376, MOVE = 4.5;      // 左右能跑到的範圍、移動速度
+const START_P = 60, MAX_P = 180, REF = 90;      // 起跑位置、最前面的位置；障礙的時間表以 REF 為準
+const DRIFT = 0.03, STAR_UP = 1.5, HIT_BACK = 45;       // 跑得順每幀往前、撿到星星往前、撞到總共退後
+const LENGTH = 72 * 60, PART = LENGTH / 4;      // 畫面捲動 72 秒，分 4 段風景
+const SAFE = 60, FALL = 40;                     // 暈完後的無敵時間、橡實掉落時間
+const LAND_P = 380, FINISH_P = 300;             // 橡實在前方多遠落地、最後終點線停在哪
+const BONUS = [10, 6, 3, 0];                    // 到終點的名次加分
+const BODY = 14, DEEP = 8;                      // 角色的碰撞範圍：左右、前後
+
+// v0→v1：捲動速度；jump、g：跳躍；gap：每排障礙的間隔；hole：缺口寬度；shift：缺口一次最多移多遠
+const EASY = { v0: 3.0, v1: 3.8, jump: 11.5, g: 0.46, gap0: 128, gap1: 108, spread: 45, hole: 150, shift: 170, stun: 40, roll: 1.2, bees: 1, balls: 2 };
+const HARD = { v0: 4.4, v1: 6.0, jump: 13, g: 0.65, gap0: 80, gap1: 66, spread: 30, hole: 112, shift: 200, stun: 55, roll: 2, bees: 2, balls: 3 };
+const PARTS = [
+  { name: "草原", hint: "樹樁和石頭，閃開或跳過去！", rows: ["low", "low", "log"],
+    grass: "#6cc47a", path: "#cfe8a6", dark: "#4fa860" },
+  { name: "秋天森林", hint: "大樹跳不過，快點閃開！", rows: ["tree", "tree", "acorn", "acorn", "log"],
+    grass: "#cf9550", path: "#f0d3a0", dark: "#b07338" },
+  { name: "池塘", hint: "水池跳過去，蜜蜂要閃開！", rows: ["pond", "pond", "river", "bee", "bee"],
+    grass: "#57b58c", path: "#c6ebcf", dark: "#3f9a73" },
+  { name: "雪地", hint: "雪球滾過來了！雪人跳不過！", rows: ["ball", "ball", "snowman", "snowman", "log", "low"],
+    grass: "#c3d3f3", path: "#f6f9ff", dark: "#9fb4e0" },
+];
+// hw、hd：碰撞範圍的左右、前後半徑；top：跳多高才過得去（TALL 是跳不過）
+const TALL = 999;
+const SHAPES = {
+  stump: { hw: 17, hd: 9, top: 28 }, rock: { hw: 22, hd: 10, top: 34 }, log: { hw: W / 2, hd: 9, top: 26 },
+  tree: { hw: 21, hd: 10, top: TALL }, snowman: { hw: 21, hd: 10, top: TALL }, acorn: { hw: 19, hd: 10, top: 30 },
+  pond: { hw: 46, hd: 20, top: 7 }, river: { hw: W / 2, hd: 23, top: 7 },
+  bee: { hw: 15, hd: 11, top: TALL }, ball: { hw: 21, hd: 12, top: 36 },
+};
+
+function randomFrom(seed) {     // mulberry32：同一個 seed 在每台裝置都得到同一串數字
+  return () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/** 時間 t 時畫面捲了多遠。最後會停下來，讓大家自己跑過終點線 */
+function camera(G, t) {
+  t = clamp(t, 0, LENGTH);
+  return G.v0 * t + (G.v1 - G.v0) * t * t / (2 * LENGTH);
+}
+/** 起跳後 n 幀的高度 */
+const arc = (G, n) => n < 0 ? 0 : Math.max(0, G.jump * n - G.g / 2 * n * n);
+const airTime = G => 2 * G.jump / G.g;
+const partAt = t => clamp(Math.floor(t / PART), 0, 3);
+
+/** r = {k, seed, easy, t0}；回傳這一局的賽道 */
+function makeRound(r) {
+  const G = { ...r, ...(r.easy ? EASY : HARD), things: [], stars: [] }, rnd = randomFrom(r.seed);
+  const range = (a, b) => a + (b - a) * rnd(), pick = list => list[Math.floor(rnd() * list.length)];
+  const star = (x, d) => G.stars.push({ id: G.stars.length, x, d });
+  G.finish = camera(G, LENGTH) + FINISH_P;
+
+  let last = "", hole = W / 2;                  // hole：這一排的缺口在哪
+  for (let tick = 170; tick < LENGTH - 60;) {
+    const rows = PARTS[partAt(tick)].rows;
+    let row = pick(rows);
+    if (row === last) row = pick(rows);         // 少一點連續重複
+    last = row;
+    if (row === "ball") tick += 40;             // 雪球會自己滾過來，前後多留空間
+    const d = camera(G, tick) + REF;
+    const put = (kind, x, more) => G.things.push({ kind, x, d, tick, u: 0, amp: 0, ...SHAPES[kind], ...more });
+    // 一整排障礙，中間留一個缺口。每次換地方，但不會遠到來不及跑過去
+    const wall = (kinds, each, more) => {
+      const from = hole;
+      for (let i = 0; i < 9; i++) { hole = range(Math.max(65, from - G.shift), Math.min(W - 65, from + G.shift)); if (Math.abs(hole - from) > 70) break; }
+      for (const way of [-1, 1]) for (let n = 0, x = hole + way * G.hole / 2; n < each; n++) {
+        const kind = pick(kinds), w = SHAPES[kind].hw;
+        x += way * w;
+        if (x < 4 || x > W - 4) break;
+        put(kind, x, more);
+        x += way * (w + 7);
+      }
+    };
+    if (row === "low") wall(["stump", "rock"], 3);
+    else if (row === "tree" || row === "snowman") wall([row], 9);
+    else if (row === "pond") wall(["pond"], 2);
+    else if (row === "acorn") {
+      let land = tick;                          // 還沒跑到之前就會落地，先看到影子
+      while (land > 0 && d - camera(G, land) < LAND_P) land--;
+      wall(["acorn"], 9, { land });
+    } else if (row === "bee") {
+      const side = range(110, 290);
+      for (let i = 0; i < G.bees; i++) put("bee", G.bees > 1 ? 110 + i * 180 : side, { amp: G.bees > 1 ? 60 : 80, phase: range(0, 6.28) });
+    } else if (row === "ball") {
+      const lanes = [55, 152, 248, 345];
+      while (lanes.length > G.balls) lanes.splice(Math.floor(rnd() * lanes.length), 1);
+      for (const x of lanes) put("ball", x, { u: G.roll });
+    } else put(row, W / 2);                     // 橫倒的木頭、小河：一定要跳
+
+    if (["low", "tree", "snowman", "pond", "acorn"].includes(row) && rnd() < 0.75) for (const k of [-38, 0, 38]) star(hole, d + k);
+    const gap = G.gap0 + (G.gap1 - G.gap0) * tick / LENGTH + range(0, G.spread) + (row === "ball" ? 40 : 0);
+    if (rnd() < 0.6 && tick + gap < LENGTH - 30) {
+      const mid = camera(G, tick + gap / 2) + REF, x = range(50, W - 50);
+      for (const k of [-38, 0, 38]) star(x, mid + k);
+    }
+    tick += gap;
+  }
+  return G;
+}
+/** 障礙現在的左右位置、在賽道上的距離 */
+const thingX = (o, t) => o.amp ? o.x + o.amp * Math.sin(t / 28 + o.phase) : o.x;
+const thingD = (o, t) => o.d - o.u * (t - o.tick);
+/** 角色在 (x, d)、跳到高度 y 時，會不會撞到這個東西 */
+const touches = (o, t, x, d, y) => y < o.top && Math.abs(thingD(o, t) - d) < o.hd + DEEP && Math.abs(thingX(o, t) - x) < o.hw + BODY;
+const startX = slot => 95 + slot * 70;
+
+// ================================================================ 連線
+// 透過免費的公共 MQTT 轉送站，把訊息轉給同房間的人。兩個站同時用，一個壞了還有另一個。
+
+const BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt"];
+const TOPIC = "animal-run-tw/v2/";
+const KEEP_SECONDS = 7200;      // 轉送站最多保留房間資料多久
+
+class Link {                    // 只實作需要的部分：MQTT 5、QoS 0
+  constructor(url, topic, onMessage) {
+    Object.assign(this, { url, topic, onMessage, up: false, closed: false, wait: 1000 });
+    this.open();
+    this.timer = setInterval(() => {
+      if (this.up) this.raw(0xC0, []);
+      if (performance.now() - this.heard > 25000) this.ws.close();
+    }, 10000);
+  }
+  open() {
+    this.heard = performance.now();
+    this.buf = new Uint8Array(0);
+    const ws = this.ws = new WebSocket(this.url, "mqtt");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => this.raw(0x10, [...str("MQTT"), 5, 2, 0, 30, 0, ...str("ar" + Math.random().toString(36).slice(2, 12))]);
+    ws.onmessage = e => { if (ws === this.ws) this.read(new Uint8Array(e.data)); };
+    ws.onclose = () => {
+      if (ws !== this.ws) return;
+      this.up = false;
+      if (this.closed) return;
+      setTimeout(() => { if (!this.closed && ws === this.ws) this.open(); }, this.wait);
+      this.wait = Math.min(8000, this.wait * 2);
+    };
+  }
+  retry() { this.wait = 1000; const old = this.ws; this.up = false; this.open(); old.close(); }
+  close() { this.closed = true; clearInterval(this.timer); this.ws.close(); }
+  raw(type, body) {
+    if (this.ws.readyState !== 1) return;
+    const head = [type];
+    let n = body.length;
+    do { head.push(n % 128 | (n > 127 ? 128 : 0)); n = n >> 7; } while (n);
+    this.ws.send(new Uint8Array([...head, ...body]));
+  }
+  publish(text, keep) {
+    const props = keep ? [5, 2, KEEP_SECONDS >>> 24, KEEP_SECONDS >>> 16 & 255, KEEP_SECONDS >>> 8 & 255, KEEP_SECONDS & 255] : [0];
+    this.raw(0x30 | (keep ? 1 : 0), [...str(this.topic), ...props, ...new TextEncoder().encode(text)]);
+  }
+  read(chunk) {
+    this.heard = performance.now();
+    const b = new Uint8Array(this.buf.length + chunk.length);
+    b.set(this.buf); b.set(chunk, this.buf.length);
+    let at = 0;
+    while (at + 2 <= b.length) {
+      const [size, body] = varint(b, at + 1);
+      if (body < 0 || body + size > b.length) break;
+      this.packet(b[at], b.subarray(body, body + size));
+      at = body + size;
+    }
+    this.buf = b.slice(at);
+  }
+  packet(type, p) {
+    if (type >> 4 === 2) {                      // CONNACK
+      if (p[1] === 0) this.raw(0x82, [0, 1, 0, ...str(this.topic), 4]);     // 4 = 不要把自己的訊息送回來
+      else this.ws.close();
+    } else if (type >> 4 === 9) {               // SUBACK
+      this.up = p[p.length - 1] < 128;
+      this.wait = 1000;
+    } else if (type >> 4 === 3) {               // PUBLISH
+      const at = 2 + (p[0] << 8 | p[1]), [size, body] = varint(p, at);
+      this.onMessage(new TextDecoder().decode(p.subarray(body + size)), !!(type & 1));
+    }
+  }
+}
+function str(s) { const b = new TextEncoder().encode(s); return [b.length >> 8, b.length & 255, ...b]; }
+function varint(b, at) {
+  let n = 0, shift = 0;
+  for (; at < b.length; at++, shift += 7) {
+    n |= (b[at] & 127) << shift;
+    if (b[at] < 128) return [n, at + 1];
+  }
+  return [0, -1];
+}
+
+const cid = Math.random().toString(36).slice(2, 12);
+let links = [], seq = 0, seqs = new Map(), upSince = 0;
+
+function openRoom(code) {
+  links.forEach(l => l.close());
+  seqs = new Map();
+  upSince = 0;
+  links = BROKERS.map(u => new Link(u, TOPIC + code, receive));
+}
+function send(m, keep) {
+  const text = JSON.stringify({ ...m, c: cid, q: ++seq });
+  for (const l of links) if (l.up) l.publish(text, keep);
+}
+function receive(text, kept) {
+  if (text.length > 4000) return;
+  let m;
+  try { m = JSON.parse(text); } catch { return; }
+  if (!m || typeof m.c !== "string" || m.c === cid || !Number.isInteger(m.q)) return;
+  // 兩個轉送站會各送一次，只處理先到的
+  const got = seqs.get(m.c) || seqs.set(m.c, new Set()).get(m.c);
+  if (got.has(m.q)) return;
+  got.add(m.q);
+  if (got.size > 300) got.delete(got.values().next().value);
+  if (!kept) seen.set(m.c, performance.now());
+  try { handle(m, kept); } catch (e) { console.warn("略過看不懂的訊息", e); }
+}
+
+// ================================================================ 房間
+// 一個人當「隊長」（h）負責開始和結算。隊長不見了，下一個人自動接手，e 加 1。
+
+let R = null;                   // 房間狀態，大家手上都有一份
+let me = null;                  // 我是幾號（0~3）
+let code = "", joining = null, kept = null;
+let seen = new Map();           // 每個人最後一次出聲的時間
+let G = null;                   // 這一局（由 R.round 算出來）
+let offset = Date.now() - performance.now(), bestTrip = Infinity, pings = 0;
+const roomNow = () => performance.now() + offset;
+const isHost = () => !!R && R.h === cid;
+const member = c => R && R.members.find(m => m.c === c);
+const gameTime = () => (roomNow() - R.round.t0) * 60 / 1000;    // 負的代表還在倒數
+
+const validFace = f => Number.isInteger(f) && f >= 0 && f < FACES.length;
+const nameOf = m => m.n || ANIMALS[m.f];        // 沒填名字就叫動物的名字
+function validRoom(S) {
+  const r = S && S.round;
+  return S && Number.isInteger(S.e) && Number.isInteger(S.v) && typeof S.h === "string"
+    && ["lobby", "play", "result"].includes(S.phase)
+    && Array.isArray(S.members) && S.members.length <= 4
+    && S.members.every(m => m && typeof m.c === "string" && typeof m.n === "string" && m.n.length <= 8 && [0, 1, 2, 3].includes(m.id) && validFace(m.f))
+    && (S.phase !== "play" || r && Number.isInteger(r.k) && Number.isInteger(r.seed) && Number.isFinite(r.t0))
+    && (S.phase !== "result" || S.result && Array.isArray(S.result.list) && S.result.list.length <= 4
+      && S.result.list.every(s => s && Number.isInteger(s.s) && Number.isInteger(s.b)));
+}
+
+function handle(m, old) {
+  if (m.t === "room") {
+    const S = m.R;
+    if (!validRoom(S)) return;
+    if (!R) {
+      if (old) { kept = S; return; }            // 先等等看隊長在不在
+    } else if (S.e < R.e || S.e === R.e && (S.h > R.h || S.h === R.h && S.v < R.v)) {
+      if (isHost() && !old) push();             // 對方拿的是舊資料，提醒他
+      return;
+    }
+    R = S;
+    applyRoom();
+    return;
+  }
+  if (m.t === "full" && m.to === cid && !member(cid)) return goHome("這個房間已經滿 4 人了");
+  if (!R) return;
+  const from = member(m.c);
+  if (m.t === "hello" && isHost()) return welcome(m.c, m.n, m.f);
+  if (m.t === "ping" && isHost()) return send({ t: "pong", to: m.c, ts: m.ts, now: roomNow() });
+  if (m.t === "pong" && m.to === cid && Number.isFinite(m.now)) {
+    const trip = performance.now() - m.ts;      // 用來回最快的那次對時
+    bestTrip += 2;
+    if (trip < bestTrip) { bestTrip = trip; offset = m.now + trip / 2 - performance.now(); }
+    return;
+  }
+  if (!from) return;
+  if (m.t === "bye") {
+    if (isHost()) removeMember(m.c);
+    else if (m.c === R.h && nextHost() === cid) takeOver(R);
+  }
+  if (m.t === "do" && isHost()) command(m);
+  if (m.t === "x" && G && m.k === G.k && Number.isFinite(m.x)) {
+    const o = others[from.id] || (others[from.id] = stranger(from.id));
+    o.to = clamp(m.x, 0, W);
+    o.at = Number.isFinite(m.n) ? m.n : gameTime();
+    if (Number.isFinite(m.p)) o.toP = clamp(m.p, 0, FINISH_P + 60);
+    o.jump = Number.isFinite(m.j) ? m.j : -1e9;
+    o.stun = !!m.u;
+    o.stars = Number.isInteger(m.s) ? clamp(m.s, 0, G.stars.length) : 0;
+    o.done = Number.isInteger(m.f) ? m.f : null;
+  }
+}
+
+// ---- 隊長做的事 ----
+function push() {
+  R.v++;
+  send({ t: "room", R }, true);
+  lastPush = performance.now();
+}
+function change(fields) { Object.assign(R, fields); push(); applyRoom(); }
+
+function createRoom() {
+  R = { e: 1, v: 0, h: cid, easy: true, phase: "lobby", members: [{ c: cid, id: 0, n: myName(), f: myFace }], round: null, result: null, m: roomNow() };     // m：音樂從什麼時候開始
+  joining = null;
+  push();
+  applyRoom();
+}
+function nextHost() {
+  const rest = R.members.filter(m => m.c !== R.h).sort((a, b) => a.id - b.id);
+  return rest.length ? rest[0].c : null;
+}
+function takeOver(S, alone) {
+  const now = performance.now(), members = alone ? [] : S.members.filter(m => m.c !== S.h);
+  R = { ...S, e: S.e + 1, h: cid, members };
+  for (const m of members) seen.set(m.c, now);
+  if (alone) Object.assign(R, { phase: "lobby", round: null, result: null });
+  joining = null;
+  if (!member(cid)) addMember(cid, myName(), myFace);
+  push();
+  applyRoom();
+}
+function addMember(c, n, f) {
+  const id = [0, 1, 2, 3].find(i => !R.members.some(m => m.id === i));
+  if (id === undefined) return false;
+  const name = String(n || "").replace(/\s+/g, " ").trim().slice(0, 8);
+  R.members.push({ c, id, n: name, f: validFace(f) ? f : id });
+  R.members.sort((a, b) => a.id - b.id);
+  delete others[id];                            // 這個號碼之前的人留下的位置
+  return true;
+}
+function welcome(c, n, f) {
+  if (!member(c) && !addMember(c, n, f)) return send({ t: "full", to: c });
+  push();
+  applyRoom();
+}
+function removeMember(c) {
+  R.members = R.members.filter(m => m.c !== c);
+  push();
+  applyRoom();
+}
+function command(m) {           // 任何人按的按鈕都交給隊長處理
+  if (!isHost()) return send({ ...m, t: "do" });
+  if (m.a === "face") {
+    const who = member(m.c || cid);
+    if (who && validFace(m.f)) { who.f = m.f; push(); applyRoom(); }
+  } else if (m.a === "set" && R.phase === "lobby") {
+    if (typeof m.easy === "boolean") change({ easy: m.easy });
+  } else if (m.a === "start" && R.phase !== "play") {
+    const big = () => Math.floor(Math.random() * 2 ** 31);
+    change({ phase: "play", result: null, round: { k: big(), seed: big(), easy: R.easy, t0: roomNow() + 3400 } });
+  } else if (m.a === "lobby" && R.phase !== "lobby") {
+    change({ phase: "lobby", round: null, result: null });
+  }
+}
+/** 大家都過終點了，或等太久，就結算。先到終點的加分比較多，同時到就一樣多 */
+function checkFinish() {
+  const t = gameTime(), all = R.members.map(m => ({ m, ...stateOf(m.id) }));
+  const waiting = all.some(p => p.done === null);
+  if (waiting ? t < LENGTH + 420 : t < Math.max(...all.map(p => p.done)) + 130) return;
+  change({ phase: "result", result: { max: G.stars.length, list: all.map(({ m, stars, done }) => ({
+    id: m.id, n: nameOf(m), f: m.f, s: stars,
+    b: done === null || all.length < 2 ? 0 : BONUS[all.filter(p => p.done !== null && p.done < done).length],
+  })) } });
+}
+
+// ---- 每 0.1 秒檢查一次 ----
+let lastPush = 0, lastHi = 0, lastPing = 0, lastTick = performance.now();
+function heartbeat() {
+  const now = performance.now(), online = links.some(l => l.up);
+  if (now - lastTick > 3000) {                  // 手機剛從別的 App 切回來，先別急著說別人不見了
+    for (const c of seen.keys()) seen.set(c, now);
+    upSince = online ? now : 0;
+  }
+  lastTick = now;
+  if (!links.length) return;
+  if (!online) upSince = 0; else if (!upSince) upSince = now;
+  if (joining) return tryJoin(now, online);
+  if (!R) return;
+  if (!online) {
+    if (!offlineSince) offlineSince = now;
+    if (now - offlineSince > 1500) banner("連線中斷", "重新連線中…");
+  } else if (offlineSince) { offlineSince = 0; banner(); }
+
+  if (isHost()) {
+    if (now - lastPush > 2000) push();
+    for (const m of [...R.members]) if (m.c !== cid && now - (seen.get(m.c) || seen.set(m.c, now).get(m.c)) > 9000) removeMember(m.c);
+    if (R.phase === "play" && G) checkFinish();
+    return;
+  }
+  if (!online) return;
+  if (!member(cid)) {                           // 離線太久被移出去了，重新報到
+    if (now - lastHi > 1000) { lastHi = now; send({ t: "hello", n: myName(), f: myFace }); }
+  } else if (now - lastHi > 2000) {
+    lastHi = now;
+    send({ t: "hi" });
+  }
+  if (now - lastPing > (pings < 6 ? 700 : 8000)) { lastPing = now; pings++; send({ t: "ping", ts: now }); }
+  // 隊長太久沒出聲：號碼小的先接手，其他人多等一下，避免同時搶
+  const order = R.members.filter(m => m.c !== R.h).findIndex(m => m.c === cid);
+  const quiet = now - Math.max(upSince, seen.get(R.h) || 0);
+  if (quiet > 8000 + Math.max(0, order) * 2000) takeOver(R);
+}
+let offlineSince = 0;
+
+function tryJoin(now, online) {
+  if (!online) {
+    if (now - joining.since > 12000) goHome("連不上網路，請檢查網路後再試");
+    return;
+  }
+  if (!joining.up) joining.up = now;
+  if (joining.create) {                         // 先聽一下，這個號碼有人在用就換一個
+    if (R || kept) return enterRoom(newCode(), true);
+    if (now - joining.up > 900) createRoom();
+    return;
+  }
+  if (R && member(cid)) { joining = null; return; }
+  if (now - joining.hello > 1000 || !joining.hello) { joining.hello = now; send({ t: "hello", n: myName(), f: myFace }); }
+  if (now - joining.up < (R ? 12000 : 4500)) return;
+  if (R) return takeOver(R, true);
+  // 沒人回應。房間資料還在，代表隊長可能切去傳網址了，我先幫忙顧房間
+  if (kept) takeOver(kept, true);
+  else if (remember() === code) createRoom();
+  else goHome("找不到這個房間，可能已經關閉了");
+}
+setInterval(heartbeat, 100);
+function remember(v) {
+  try { if (v) sessionStorage.setItem("runnerRoom", v); return sessionStorage.getItem("runnerRoom"); } catch { return null; }
+}
+addEventListener("pagehide", () => { if (R && member(cid)) send({ t: "bye" }); });
+addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !links.length) return;
+  const stale = performance.now() - 12000;      // 切回來時，斷掉的連線馬上重連
+  for (const l of links) if (!l.up || l.heard < stale) l.retry();
+});
+
+// ================================================================ 這一局：我自己的角色
+let others = {}, P = null;      // P：我的狀態
+const stranger = id => ({ x: startX(id), to: startX(id), p: START_P, toP: START_P, at: 0, y: 0, jump: -1e9, stun: false, stars: 0, done: null });
+const stateOf = id => id === me ? { stars: P.got.size, done: P.done } : others[id] || stranger(id);
+
+function newRound() {
+  G = makeRound(R.round);
+  tap = { dir: 0, until: -1e9 };
+  others = {};
+  sparks = [];
+  said = "";
+  const t = Math.floor(gameTime());
+  // px、pp：上一幀的位置；got：拿過的星星；want：什麼時候按了跳；done：第幾幀過終點
+  P = { t, x: startX(me), px: startX(me), p: START_P, pp: START_P, jump: -1e9, stun: -1e9, safe: t + SAFE, want: -1e9, got: new Set(), done: null };
+}
+/** 往前算一幀。dir：-1 往左、0、1 往右 */
+function step(G, P, dir) {
+  const t = ++P.t, cam = camera(G, t), stunned = t < P.stun, stopped = t > LENGTH;
+  P.px = P.x;
+  P.pp = P.p;
+  const wasUp = arc(G, t - 1 - P.jump) > 0;
+  if (P.done !== null) {                        // 到終點了，站到前面慶祝
+    P.x += clamp(P.spot - P.x, -4, 4);
+    P.p += clamp(FINISH_P + 45 - P.p, -4, 4);
+  } else {
+    if (!stunned) P.x = clamp(P.x + dir * MOVE, MIN_X, MAX_X);
+    // 跑得順就慢慢往前，暈的時候退後。畫面停下來之後，大家自動往終點跑
+    if (stunned) P.p -= HIT_BACK / G.stun; else if (t > 0) P.p += DRIFT;
+    if (stopped) P.p += G.v1; else P.p = clamp(P.p, 0, MAX_P);
+  }
+  let up = arc(G, t - P.jump) > 0;
+  if (!up && !stunned && t - P.want < 9) { P.jump = t - 1; P.want = -1e9; up = true; P.events.push(["jump"]); }
+  else if (wasUp && !up) P.events.push(["land"]);
+  const y = arc(G, t - P.jump), d = cam + P.p;
+  if (P.done !== null || t < 0) return;
+  if (t >= P.safe) {
+    const o = G.things.find(o => touches(o, t, P.x, d, y));
+    if (o) { P.stun = t + G.stun; P.safe = P.stun + SAFE; P.events.push(["hit", o.kind]); }
+  }
+  if (t >= P.stun) for (const s of G.stars) {
+    if (!P.got.has(s.id) && Math.abs(s.x - P.x) < 32 && Math.abs(s.d - d) < 22) { P.got.add(s.id); P.p += STAR_UP; P.events.push(["star"]); }
+  }
+  if (d >= G.finish) { P.done = t; P.events.push(["finish"]); }
+}
+function play(now) {            // 把時間補到現在
+  const goal = Math.floor(gameTime());
+  if (goal - P.t > 60) {        // 畫面停很久才回來（切到別的 App），直接跳過去
+    const past = Math.max(0, goal - Math.max(P.t, LENGTH));
+    if (P.done === null) P.p = Math.min(FINISH_P, P.p + past * G.v1);
+    P.t = goal - 1;
+    P.safe = goal + SAFE;
+  }
+  P.events = [];
+  P.spot = startX(me);
+  while (P.t < goal) step(G, P, direction());
+  for (const [what, kind] of P.events) effect(what, kind, now);
+  if (P.events.some(e => e[0] !== "land")) report(true);
+}
+let sent = "", sentAt = 0;
+function report(force) {        // 平常每秒最多送 8 次；跳起來的時候馬上送
+  if (!G || !P || me === null) return;
+  const m = { t: "x", k: G.k, x: Math.round(P.x), p: Math.round(P.p), j: P.jump, u: +(P.t < P.stun), s: P.got.size, f: P.done };
+  const text = JSON.stringify(m), now = performance.now();
+  m.n = P.t;                    // 這是第幾幀的位置，衝線時別人才推算得準
+  if (text === sent && now - sentAt < 1500 || !force && now - sentAt < 100) return;
+  sent = text;
+  sentAt = now;
+  send(m);
+}
+setInterval(report, 125);
+
+// ================================================================ 選單
+
+function banner(big, small = "", tip = false) {
+  $("banner").hidden = !big;
+  $("banner").className = tip ? "tip" : "";
+  $("bannerBig").textContent = big || "";
+  $("bannerSmall").textContent = small;
+}
+const urlCode = () => (location.hash.match(/^#(\d{4})$/) || [])[1] || "";
+const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0");
+const setUrl = c => history.replaceState(null, "", location.pathname + location.search + (c ? "#" + c : ""));
+const myName = () => $("name").value.trim();
+let myFace = Math.floor(Math.random() * FACES.length);
+function pickFace(f) {
+  myFace = f;
+  for (const b of document.querySelectorAll("[data-face]")) b.setAttribute("aria-pressed", Number(b.dataset.face) === f);
+  try { localStorage.setItem("runnerFace", f); } catch { /* 無痕模式 */ }
+  if (R && member(cid) && member(cid).f !== f) command({ a: "face", f });
+}
+for (const box of document.querySelectorAll(".faces")) box.append(...FACES.map((face, i) => {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.face = i;
+  b.textContent = face;
+  b.setAttribute("aria-label", ANIMALS[i]);
+  b.onclick = () => pickFace(i);
+  return b;
+}));
+
+function enterRoom(c, create) {
+  try { localStorage.setItem("runnerName", $("name").value); } catch { /* 無痕模式 */ }
+  $("error").textContent = "";
+  $("enter").disabled = $("joinCode").disabled = true;
+  banner(create ? "開房間中…" : "加入中…");
+  code = c;
+  R = G = P = me = kept = null;
+  pings = 0;
+  bestTrip = Infinity;
+  seen = new Map();
+  shown = "";
+  joining = { since: performance.now(), create, up: 0, hello: 0 };
+  openRoom(c);
+}
+function goHome(error) {
+  links.forEach(l => l.close());
+  links = [];
+  R = G = P = me = joining = null;
+  offlineSince = 0;
+  banner();
+  if (error) setUrl("");
+  $("enter").disabled = $("joinCode").disabled = false;
+  $("error").textContent = error || "";
+  $("home").hidden = $("menu").hidden = false;
+  $("lobby").hidden = $("result").hidden = $("hud").hidden = $("pad").hidden = true;
+  const c = urlCode();
+  $("codeForm").hidden = !!c;
+  $("enter").textContent = c ? "加入" : "開房間";
+  $("homeText").textContent = c ? `一起來玩！房間 ${c}` : "1 到 4 人一起跑。左右閃開、跳過障礙、撿星星，看誰先到終點！";
+}
+function row(tag, face, label) {
+  const el = document.createElement(tag), f = document.createElement("span");
+  f.textContent = face;
+  el.append(f, label);
+  return el;
+}
+
+let shown = "", shownPhase = "";
+function applyRoom() {
+  const mine = member(cid);
+  if (!mine) return;                            // 還沒輪到我進房，等隊長加我
+  me = mine.id;
+  if (joining) joining = null;
+  if (R.phase === "play") { if (!G || G.k !== R.round.k) newRound(); } else G = P = null;
+  // 內容沒變就不重畫，免得每次心跳都閃一下
+  const now = JSON.stringify([R.phase, R.easy, R.members, R.result, R.round && R.round.k, me]);
+  if (now === shown) return;
+  const first = !shown, phaseBefore = shownPhase;
+  shown = now;
+  shownPhase = R.phase;
+  if (first) { setUrl(code); remember(code); }
+  if (first || R.phase !== phaseBefore) banner();
+  $("home").hidden = true;
+  $("menu").hidden = R.phase === "play";
+  $("lobby").hidden = R.phase !== "lobby";
+  $("result").hidden = R.phase !== "result";
+  $("hud").hidden = $("pad").hidden = R.phase !== "play";
+  if (R.phase === "play") {
+    $("chips").replaceChildren(...R.members.map(m => {
+      const chip = document.createElement("div");
+      chip.style.borderColor = COLORS[m.id];
+      chip.dataset.id = m.id;
+      return chip;
+    }));
+    if (document.activeElement) document.activeElement.blur();
+  } else {
+    held.clear();
+    fingers.clear();
+    if (R.phase === "result") showResult(R.result, phaseBefore !== "result");
+    else showLobby();
+  }
+}
+
+function showLobby() {
+  $("roomCode").textContent = code;
+  $("link").value = location.protocol === "file:" ? "放到網路上才有網址，先用房號加入" : location.href;
+  $("players").replaceChildren(...[0, 1, 2, 3].map(i => {
+    const p = R.members.find(p => p.id === i), li = row("li", p ? FACES[p.f] : "👤", p ? nameOf(p) : "等人");
+    if (p) li.style.borderColor = COLORS[i]; else li.className = "empty";
+    if (i === me) li.className = "me";
+    return li;
+  }));
+  for (const b of document.querySelectorAll("[data-easy]")) b.setAttribute("aria-pressed", b.dataset.easy === String(R.easy));
+}
+function showResult(r, sound) {
+  if (sound) cheer();
+  const list = r.list.map(s => ({ ...s, all: s.s + s.b })).sort((a, b) => b.all - a.all), best = list.length ? list[0].all : 0;
+  const top = list.filter(s => s.all === best), solo = list.length < 2;
+  $("resultTitle").textContent = solo ? "跑到終點了！" : top.length > 1 ? "平手！大家都好棒" : `${top[0].n} 第一名！`;
+  $("resultText").textContent = solo ? `撿到 ${best} 顆星星，這條路上總共有 ${r.max} 顆。` : "";
+  $("scores").replaceChildren(...list.map(s => {
+    const li = row("li", FACES[s.f] || "🏃", String(s.n)), how = document.createElement("small"), b = document.createElement("b");
+    how.textContent = solo ? "⭐" : `⭐ ${s.s}　🏁 ${s.b}`;
+    b.textContent = s.all;
+    li.append(how, b);
+    if (!solo && s.all === best) li.className = "top";
+    return li;
+  }));
+}
+
+$("nameForm").onsubmit = e => {
+  e.preventDefault();
+  const c = urlCode();
+  if (c) return enterRoom(c, false);
+  enterRoom(newCode(), true);
+};
+$("codeForm").onsubmit = e => {
+  e.preventDefault();
+  const c = $("code").value.normalize("NFKC").replace(/\D/g, "");      // 全形數字也可以
+  if (c.length === 4) enterRoom(c, false); else $("error").textContent = "房號是 4 個數字";
+};
+$("copy").onclick = async () => {
+  const value = location.protocol === "file:" ? code : $("link").value;
+  try { await navigator.clipboard.writeText(value); } catch { $("link").select(); document.execCommand("copy"); }
+  $("copy").textContent = "已複製";
+  setTimeout(() => $("copy").textContent = "複製網址", 1500);
+};
+for (const b of document.querySelectorAll("[data-easy]")) b.onclick = () => command({ a: "set", easy: b.dataset.easy === "true" });
+$("start").onclick = $("again").onclick = () => command({ a: "start" });
+$("back").onclick = () => command({ a: "lobby" });
+$("quit").onclick = () => { if (confirm("要結束這一局，讓大家回到房間嗎？")) command({ a: "lobby" }); };
+addEventListener("hashchange", () => { if (urlCode() !== code) location.reload(); });
+
+// ================================================================ 操作
+
+const KEYS = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "jump", KeyW: "jump", Space: "jump" };
+const held = new Set();         // 按著的鍵盤按鍵
+const fingers = new Map();      // 每根手指按著哪個按鈕
+const wantJump = () => { if (P) P.want = P.t; };
+let tap = { dir: 0, until: 0 };  // 很快地點一下也至少走 4 幀，不會沒反應
+function press(key) {
+  if (key === "jump") wantJump();
+  else if (P) tap = { dir: key === "left" ? -1 : 1, until: P.t + 4 };
+}
+function direction() {
+  let left = false, right = false;
+  for (const k of [...[...held].map(c => KEYS[c]), ...fingers.values()]) { if (k === "left") left = true; if (k === "right") right = true; }
+  if (!left && !right && P.t < tap.until) return tap.dir;
+  return right - left;
+}
+addEventListener("keydown", e => {
+  if (!G || !KEYS[e.code]) return;
+  e.preventDefault();
+  if (!e.repeat) press(KEYS[e.code]);
+  held.add(e.code);
+});
+addEventListener("keyup", e => held.delete(e.code));
+addEventListener("blur", () => { held.clear(); fingers.clear(); showPad(); });
+
+const canvas = $("view"), ctx = canvas.getContext("2d");
+function showPad() { const on = new Set(fingers.values()); for (const b of $("pad").children) b.classList.toggle("on", on.has(b.dataset.key)); }
+function keyUnder(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest("[data-key]");
+  return b ? b.dataset.key : null;
+}
+addEventListener("pointerdown", e => {
+  if (!G || e.target.closest("#hud")) return;
+  let key = keyUnder(e);
+  // 沒按準：右半邊都算跳。滑鼠點哪裡都是跳
+  if (!key && (e.pointerType === "mouse" || e.clientX > innerWidth * 0.55)) key = "jump";
+  if (!key) return;
+  fingers.set(e.pointerId, key);
+  press(key);
+  showPad();
+});
+addEventListener("pointermove", e => {          // 手指可以直接從左滑到右，滑出一點點也還算按著
+  const was = fingers.get(e.pointerId);
+  if (was !== "left" && was !== "right") return;
+  const key = keyUnder(e);
+  if (key === "left" || key === "right") { fingers.set(e.pointerId, key); showPad(); }
+});
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, e => { fingers.delete(e.pointerId); showPad(); });
+addEventListener("contextmenu", e => { if (G) e.preventDefault(); });
+
+// ================================================================ 音效與特效
+
+let sparks = [];
+let audio = null, muted = false;
+// 瀏覽器規定要先有人碰過畫面才能出聲；各家認定的動作不同，所以都聽
+for (const type of ["pointerdown", "touchend", "click", "keydown"]) addEventListener(type, () => {
+  audio = audio || new AudioContext();
+  if (audio.state !== "running") audio.resume();
+});
+function setMuted(on) {
+  muted = on;
+  for (const b of document.querySelectorAll(".mute")) b.textContent = on ? "🔇" : "🔊";
+  try { localStorage.setItem("runnerMuted", on ? "1" : ""); } catch { /* 無痕模式 */ }
+  updateMusic();
+}
+for (const b of document.querySelectorAll(".mute")) b.onclick = () => { setMuted(!muted); b.blur(); };
+function tone(notes, len, type = "sine", loud = 0.12) {
+  if (!audio || muted) return;
+  notes.forEach((f, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * len;
+    o.type = type;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(loud, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len * 1.6);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + len * 1.6);
+  });
+}
+const cheer = () => tone([523, 659, 784, 1047, 784, 1047], 0.11);
+
+// ---- 背景音樂 ----
+// 播放順序由房號決定、進度由房間時間決定，所以同一個房間的人會同時聽到同一首。
+// 要換歌：把 MP3 放進 music 資料夾，改這張表。sec 是播幾秒後換下一首，vol 用來讓每首差不多大聲。
+const SONGS = [
+  { file: "brutaldesign-a-chiptune-tale-584383.mp3", sec: 106.3, vol: 0.38 },
+  { file: "djartmusic-8-bit-console-from-my-childhood-301286.mp3", sec: 78.4, vol: 0.27 },
+  { file: "echoes_of_lumen-pixel-art-game-soundtrack-chiptune-588667.mp3", sec: 112.2, vol: 0.22 },
+  { file: "moodmode-game-8-bit-on-278083.mp3", sec: 68.3, vol: 0.23 },
+  { file: "moodmode-game-8-bit-on-short-278081.mp3", sec: 27.6, vol: 0.25 },
+];
+const songBuffers = new Map();  // 只留正在播和下一首，手機記憶體才夠
+let playing = null;             // {key, node, gain, at, from, rate}
+
+function songOrder(cycle) {     // 每一輪把全部歌洗牌一次，全部播完才會重複
+  const shuffle = c => {
+    let seed = c * 7919;
+    for (const ch of code) seed = Math.imul(seed, 31) + ch.charCodeAt(0) | 0;
+    const rnd = randomFrom(seed), list = SONGS.map((_, i) => i);
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    return list;
+  };
+  const list = shuffle(cycle);
+  // 上一輪的最後一首和這一輪的第一首不要一樣
+  if (cycle > 0 && list.length > 2 && shuffle(cycle - 1).at(-1) === list[0]) [list[0], list[1]] = [list[1], list[0]];
+  return list;
+}
+function songNow() {
+  const all = SONGS.reduce((a, s) => a + s.sec, 0), t = Math.max(0, roomNow() - (Number.isFinite(R.m) ? R.m : 0)) / 1000;
+  const cycle = Math.floor(t / all), order = songOrder(cycle);
+  let pos = t - cycle * all, k = 0;
+  while (k < order.length - 1 && pos >= SONGS[order[k]].sec) pos -= SONGS[order[k++]].sec;
+  return { i: order[k], pos, key: cycle + ":" + k, next: k + 1 < order.length ? order[k + 1] : songOrder(cycle + 1)[0] };
+}
+function loadSong(i) {
+  if (songBuffers.has(i)) return songBuffers.get(i);
+  const entry = { buffer: null };
+  songBuffers.set(i, entry);
+  fetch("music/" + SONGS[i].file)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+    .then(data => new OfflineAudioContext(2, 1, 32000).decodeAudioData(data))
+    .then(b => { entry.buffer = b; updateMusic(); })
+    .catch(e => {               // 沒有音樂也能玩；過一陣子再試
+      console.warn("音樂載入失敗", SONGS[i].file, e);
+      setTimeout(() => { if (songBuffers.get(i) === entry) songBuffers.delete(i); }, 20000);
+    });
+  return entry;
+}
+function stopMusic() {
+  if (!playing) return;
+  const { node, gain } = playing, t = audio.currentTime;
+  playing = null;
+  gain.gain.setTargetAtTime(0, t, 0.05);
+  node.stop(t + 0.3);
+}
+function updateMusic() {
+  if (!R || !member(cid) || muted || document.hidden || !audio || audio.state !== "running") return stopMusic();
+  const s = songNow(), hurry = !!G && gameTime() > LENGTH - 600 && gameTime() < LENGTH;
+  for (const i of songBuffers.keys()) if (i !== s.i && i !== s.next) songBuffers.delete(i);
+  const entry = loadSong(s.i);
+  if (SONGS[s.i].sec - s.pos < 25) loadSong(s.next);
+  if (playing) {
+    const rate = hurry ? 1.15 : 1, t = audio.currentTime;
+    const at = playing.from + (t - playing.at) * playing.rate;
+    // 最後 10 秒加快；結束後，或和大家差太多時，跳回正確的位置
+    const off = !hurry && Math.abs(at - s.pos) > 0.4;
+    if (playing.key !== s.key || off) stopMusic();
+    else if (rate !== playing.rate) { Object.assign(playing, { from: at, at: t, rate }); playing.node.playbackRate.value = rate; }
+  }
+  if (playing || !entry.buffer || s.pos >= entry.buffer.duration) return;
+  const node = audio.createBufferSource(), gain = audio.createGain(), t = audio.currentTime;
+  node.buffer = entry.buffer;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(SONGS[s.i].vol, t + 0.3);
+  node.connect(gain).connect(audio.destination);
+  node.start(t, s.pos);
+  playing = { key: s.key, node, gain, at: t, from: s.pos, rate: 1 };
+}
+setInterval(updateMusic, 500);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && audio) audio.resume();
+  updateMusic();
+});
+
+function effect(what, kind, now) {
+  const x = P.x, y = arc(G, P.t - P.jump) * 0.42, add = (text, size, up) => sparks.push({ born: now, life: 700, x, y: -P.p - y - 60, text, size, up });
+  if (what === "jump") tone([420, 620], 0.05, "sine", 0.06);
+  if (what === "land") sparks.push({ born: now, life: 300, x, y: -P.p, dust: true });
+  if (what === "star") { add("+1", 28, 40); tone([880, 1320], 0.06); }
+  if (what === "hit") {
+    add({ pond: "💦", ball: "❄️" }[kind] || "💥", 56, 30);
+    tone([180, 110], 0.12, "square", 0.05);
+    if (navigator.vibrate) navigator.vibrate(100);
+  }
+  if (what === "finish") { add("🎉", 56, 50); cheer(); }
+}
+
+let said = "";
+function announce(t) {          // 倒數、開始、每一段風景的提示
+  const left = Math.ceil(-t / 60), p = partAt(t + 60), into = t + 60 - p * PART;
+  const now = P.done !== null ? "done" : t < 0 ? "ready" + left : t < 45 ? "go" : p && into < 190 ? "part" + p : "run";
+  if (now === said || offlineSince) return;
+  said = now;
+  if (now === "done") banner("到終點了！", R.members.length > 1 ? "等等其他人" : "", true);
+  else if (t < 0) {
+    banner(`${PARTS[0].name}　${Math.min(3, left)}`, PARTS[0].hint);
+    if (left <= 3) tone([440], 0.12);
+  } else if (now === "go") { banner("跑！"); tone([660, 880], 0.12); }
+  else if (now === "run") banner();
+  else { banner(PARTS[p].name, PARTS[p].hint, true); tone([523, 784], 0.1); }
+}
+
+// ================================================================ 畫面
+// 從斜上方看：越上面越遠。跳起來時影子留在地上，人變大、往上浮，才看得出是跳而不是往前跑。
+
+function text(t, x, y, size, color = INK, outline) {
+  ctx.font = `900 ${size}px "Noto Sans TC", "Microsoft JhengHei", "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (outline) { ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.strokeStyle = outline; ctx.strokeText(t, x, y); }
+  ctx.fillStyle = color;
+  ctx.fillText(t, x, y);
+}
+const oval = (x, y, a, b) => { ctx.beginPath(); ctx.ellipse(x, y, a, b, 0, 0, 7); };
+const ink = (fill, width = 3) => { ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = width; ctx.stroke(); };
+const shade = (x, y, a, b, dark = 0.2) => { oval(x, y, a, b); ctx.fillStyle = `rgba(30, 30, 60, ${dark})`; ctx.fill(); };
+const noise = i => randomFrom(i * 7919 + 13)();
+
+/** 樹、蘆葦。line 是有黑邊的，代表賽道上會撞到的 */
+function plant(p, x, y, s, line) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  shade(0, 0, 26, 9);
+  const fill = c => line ? ink(c) : (ctx.fillStyle = c, ctx.fill());
+  if (p === 2) {
+    ctx.strokeStyle = "#2f8a5c"; ctx.lineWidth = 5; ctx.beginPath();
+    for (const k of [-14, 0, 13]) { ctx.moveTo(k, 0); ctx.quadraticCurveTo(k, -30, k + 6, -50 - k); }
+    ctx.stroke();
+    ctx.fillStyle = "#9a6b3f";
+    for (const k of [-14, 0, 13]) { oval(k + 6, -54 - k, 5, 13); ctx.fill(); }
+  } else {
+    ctx.beginPath(); ctx.rect(-6, -26, 12, 27); fill(p === 3 ? "#7f8bb5" : "#8d5a33");
+    if (p === 3) for (const [y, w, c] of [[-18, 32, "#7fa8d4"], [-40, 26, "#a3c5e8"], [-60, 19, "#ffffff"]]) {
+      ctx.beginPath(); ctx.moveTo(-w, y); ctx.lineTo(w, y); ctx.lineTo(0, y - 34); ctx.closePath(); fill(c);
+    } else {
+      oval(0, -48, 28, 27); fill(p ? "#e8792b" : "#48a65b");
+      oval(-8, -56, 13, 10); ctx.fillStyle = p ? "#f5a34a" : "#74c983"; ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** left、right、top、bottom 是畫面實際看得到的範圍；畫面上的 y = cam - 距離 */
+function scenery(cam, left, right, top, bottom) {
+  const at = k => camera(G || EASY, k * PART) + REF + 60;       // 第 k 段從哪裡開始
+  for (let k = 0; k < 4; k++) {
+    const low = k ? cam - at(k) : bottom, high = k < 3 ? cam - at(k + 1) : top;
+    const a = Math.max(top, high), b = Math.min(bottom, low);
+    if (b <= a) continue;
+    const c = PARTS[k];
+    ctx.fillStyle = c.grass; ctx.fillRect(left, a, right - left, b - a + 1);
+    ctx.fillStyle = c.path; ctx.fillRect(0, a, W, b - a + 1);
+    ctx.fillStyle = c.dark; ctx.fillRect(-6, a, 6, b - a + 1); ctx.fillRect(W, a, 6, b - a + 1);
+  }
+  const partOf = d => d < at(1) ? 0 : d < at(2) ? 1 : d < at(3) ? 2 : 3;
+  // 地上的小記號：看得出在往前跑
+  for (let i = Math.floor((cam - bottom) / 46); i * 46 < cam - top; i++) {
+    const d = i * 46, x = 14 + noise(i) * (W - 50);
+    ctx.globalAlpha = 0.28;
+    ctx.fillStyle = PARTS[partOf(d)].dark;
+    ctx.beginPath(); ctx.roundRect(x, cam - d, 7, 20, 3.5); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  // 兩邊的樹，從遠到近畫
+  for (let i = Math.ceil((cam - top) / 105); i * 105 > cam - bottom - 110; i--) for (const way of [-1, 1]) {
+    for (let c = 0; c < 12; c++) {
+      const n = noise(i * 40 + c * 2 + (way > 0)), out = 46 + c * 92 + n * 34, x = way < 0 ? -out : W + out;
+      if (x < left - 40 || x > right + 40) break;
+      const d = i * 105 + noise(i * 40 + c * 2 + 500) * 60;
+      plant(partOf(d), x, cam - d, 0.85 + n * 0.4);
+    }
+  }
+}
+
+function drawThing(o, x, y, t, now) {
+  const w = o.hw;
+  ctx.save();
+  ctx.translate(x, y);
+  if (o.kind === "stump") {
+    shade(0, 2, w + 8, 9);
+    ctx.beginPath(); ctx.moveTo(-w + 1, -24); ctx.lineTo(-w - 3, 4); ctx.quadraticCurveTo(0, 12, w + 3, 4); ctx.lineTo(w - 1, -24); ctx.closePath(); ink("#a9713f");
+    oval(0, -24, w, 9); ink("#f0cf9a");
+    oval(0, -24, w - 8, 4); ctx.lineWidth = 2; ctx.stroke();
+  } else if (o.kind === "rock") {
+    shade(0, 3, w + 9, 10);
+    ctx.beginPath(); ctx.moveTo(-w - 2, 5); ctx.lineTo(-w + 3, -18); ctx.lineTo(-5, -33); ctx.lineTo(w - 7, -26); ctx.lineTo(w + 2, 5); ctx.closePath(); ink("#9aa1b8");
+    ctx.beginPath(); ctx.moveTo(-w + 8, -17); ctx.lineTo(-4, -27); ctx.lineTo(6, -19); ctx.closePath(); ctx.fillStyle = "#c3c9da"; ctx.fill();
+  } else if (o.kind === "log") {
+    shade(0, 6, w + 4, 9);
+    ctx.beginPath(); ctx.roundRect(-w - 4, -19, w * 2 + 8, 25, 12); ink("#a9713f");
+    ctx.strokeStyle = "#7d4f29"; ctx.lineWidth = 3; ctx.beginPath();
+    for (let k = -w + 24; k < w - 30; k += 62) { ctx.moveTo(k, -11); ctx.lineTo(k + 26, -11); ctx.moveTo(k + 30, -3); ctx.lineTo(k + 48, -3); }
+    ctx.stroke();
+    oval(w + 1, -6.5, 8, 12); ink("#f0cf9a");
+  } else if (o.kind === "tree") {
+    plant(1, 0, 4, 0.92, true);
+  } else if (o.kind === "snowman") {
+    shade(0, 3, w + 7, 9);
+    oval(0, -12, w, 17); ink("#ffffff");
+    oval(0, -41, 15, 15); ink("#ffffff");
+    ctx.beginPath(); ctx.roundRect(-15, -31, 30, 7, 3); ink("#e2483d", 2);
+    ctx.fillStyle = INK; oval(-5, -44, 2, 2.6); ctx.fill(); oval(5, -44, 2, 2.6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-2, -40); ctx.lineTo(10, -37); ctx.lineTo(-1, -36); ctx.closePath(); ctx.fillStyle = "#f28a2e"; ctx.fill();
+    ctx.beginPath(); ctx.rect(-11, -69, 22, 14); ink(INK); ctx.fillRect(-17, -56, 34, 4);
+  } else if (o.kind === "pond" || o.kind === "river") {
+    if (o.kind === "pond") oval(0, 0, w + 4, o.hd + 3); else { ctx.beginPath(); ctx.rect(-w - 5, -o.hd, w * 2 + 10, o.hd * 2); }
+    ink("#3f9be8");
+    const s = Math.sin(now / 250) * 5;
+    ctx.strokeStyle = "#cdeaff"; ctx.lineWidth = 3; ctx.beginPath();
+    for (let k = -w + 22; k < w - 24; k += 44) { ctx.moveTo(k + s, -6); ctx.lineTo(k + 18 + s, -6); ctx.moveTo(k + 12 - s, 7); ctx.lineTo(k + 28 - s, 7); }
+    ctx.stroke();
+  } else if (o.kind === "bee") {
+    shade(0, 3, 15, 6, 0.3);
+    const y = -30 + Math.sin(now / 160 + o.x) * 3;
+    ctx.scale(Math.cos(t / 28 + o.phase) > 0 ? -1 : 1, 1);      // 臉朝飛的方向
+    ctx.fillStyle = "#ffffffd0"; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    for (const k of [-5, 6]) { ctx.beginPath(); ctx.ellipse(k, y - 17, 7, 12 * (0.6 + 0.4 * Math.abs(Math.sin(now / 30))), k / 14, 0, 7); ctx.fill(); ctx.stroke(); }
+    oval(0, y, 21, 15); ink("#ffcf33");
+    ctx.save(); oval(0, y, 19, 13); ctx.clip(); ctx.fillStyle = INK; ctx.fillRect(1, y - 15, 5, 30); ctx.fillRect(11, y - 15, 5, 30); ctx.restore();
+    ctx.fillStyle = INK; oval(-11, y - 2, 2.5, 3.5); ctx.fill();
+  } else if (o.kind === "ball") {
+    shade(0, 4, w + 5, 9);
+    ctx.translate(0, -16);
+    oval(0, 0, 23, 23); ink("#ffffff");
+    ctx.save(); oval(0, 0, 21, 21); ctx.clip();
+    ctx.strokeStyle = "#9db4dd"; ctx.lineWidth = 4;
+    const roll = thingD(o, t) / 14;             // 花紋往下滾
+    for (let k = 0; k < 3; k++) { const a = ((roll + k * 1.05) % 3.14 + 3.14) % 3.14; ctx.beginPath(); ctx.ellipse(0, Math.cos(a) * 21, 20 * Math.sin(a), 5, 0, 0.3, 2.2); ctx.stroke(); }
+    ctx.restore();
+  } else {                                      // 橡實：先看到影子越來越大，掉下來後停在地上
+    const f = clamp((t - o.land + 100) / 100, 0, 1), h = 330 * Math.max(0, (o.land - t) / FALL) ** 2;
+    if (t < o.land) { oval(0, 2, 10 + 14 * f, 4 + 6 * f); ctx.fillStyle = `rgba(200, 30, 30, ${0.3 + 0.4 * f})`; ctx.fill(); }
+    else shade(0, 3, 24, 9);
+    if (t > o.land - FALL) {
+      const b = t < o.land + 18 ? Math.max(0, Math.sin((t - o.land) / 18 * 3.14)) * 12 : 0;
+      ctx.translate(0, -h - b - 13);
+      oval(0, 3, 17, 17); ink("#b5702f");
+      ctx.beginPath(); ctx.ellipse(0, -5, 21, 12, 0, 3.14, 6.29); ctx.closePath(); ink("#7d4a22");
+      ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(4, -24); ctx.lineWidth = 4; ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRunner(m, x, ground, y, s, run, now) {
+  const c = COLORS[m.id], air = y > 0, lift = y * 0.42, big = 1 + y / 330;
+  shade(x, ground + 2, 19 - y / 16, 7 - y / 50, 0.3);
+  if (air) { ctx.strokeStyle = c; ctx.lineWidth = 3; oval(x, ground + 2, 22, 9); ctx.stroke(); }      // 會落在哪裡
+  ctx.save();
+  ctx.translate(x, ground - lift);
+  ctx.scale(big, big);
+  if (s.blink && Math.floor(now / 90) % 2) ctx.globalAlpha = 0.45;
+  if (s.stun) ctx.rotate(Math.sin(now / 70) * 0.18);
+  // 腳、身體、頭，都很簡單的形狀
+  ctx.strokeStyle = INK; ctx.lineWidth = 7; ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const k of [-1, 1]) {
+    const up = air ? 3 : s.stand ? 0 : Math.max(0, Math.sin(run) * k) * 9;
+    ctx.moveTo(k * 5, -13); ctx.lineTo(k * (air ? 11 : 6), -up);
+  }
+  ctx.stroke();
+  const bob = air || s.stand ? 0 : Math.abs(Math.cos(run)) * 2;
+  ctx.beginPath(); ctx.roundRect(-13, -28 - bob, 26, 19, 9); ink(c);
+  text(s.stun ? "😵" : FACES[m.f], 1, -43 - bob, 40);
+  if (s.crown) text("👑", 0, -72, 24);
+  if (m.id === me) {
+    const ay = (s.crown ? -90 : -70) + Math.sin(now / 200) * 3;
+    ctx.fillStyle = c; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-10, ay - 12); ctx.lineTo(10, ay - 12); ctx.lineTo(0, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+let before = performance.now();
+function frame() {
+  requestAnimationFrame(frame);
+  const now = performance.now(), dt = Math.min(6, (now - before) / (1000 / 60));
+  before = now;
+  const dpr = Math.min(2, devicePixelRatio || 1), sw = innerWidth, sh = innerHeight;
+  if (canvas.width !== Math.round(sw * dpr) || canvas.height !== Math.round(sh * dpr)) {
+    canvas.width = Math.round(sw * dpr);
+    canvas.height = Math.round(sh * dpr);
+  }
+  // 直的賽道放中間。直拿手機時下面留給按鈕；橫拿時按鈕在兩邊，少看一點前面，人物才不會太小
+  const under = sh > sw ? $("pad").offsetHeight : 0;
+  const z = Math.min(sw / (W + 16), (sh - under) / (sh < 520 ? 500 : 660)), ox = (sw - W * z) / 2, oy = sh - under - 45 * z;
+  const left = -ox / z, right = (sw - ox) / z, top = -oy / z, bottom = (sh - oy) / z;
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * ox, dpr * oy);       // 原點：賽道左邊、p = 0 的地方
+  if (!G || !R || !R.round || !P) return scenery(now / 25 % 2000, left, right, top, bottom);
+
+  play(now);
+  const t = gameTime(), cam = camera(G, t);
+  announce(t);
+  scenery(cam, left, right, top, bottom);
+
+  const fy = cam - G.finish;                    // 終點線
+  if (fy > top - 20) {
+    for (let i = 0; i < 20; i++) for (let k = 0; k < 2; k++) { ctx.fillStyle = (i + k) % 2 ? "#fff" : INK; ctx.fillRect(i * 20, fy - 14 + k * 14, 20, 14); }
+    for (const x of [-4, W + 4]) text("🏁", x, fy - 30, 46);
+  }
+  // 自己：在兩次計算之間補位置，看起來才順。別人：用他起跳的時間算高度，網路慢也跳在對的地方
+  const f = clamp(t - P.t, 0, 1);
+  const mine = { x: P.px + (P.x - P.px) * f, p: P.pp + (P.p - P.pp) * f, y: arc(G, t - P.jump), stun: t < P.stun, blink: t >= P.stun && t < P.safe && P.stun > 0, done: P.done, stars: P.got.size };
+  const all = R.members.map(m => {
+    if (m.id === me) return { m, ...mine };
+    const o = others[m.id] || (others[m.id] = stranger(m.id));
+    o.x += (o.to - o.x) * (1 - Math.pow(0.8, dt));
+    // 最後衝線時跑得很快，用時間推算他現在到哪了，大家看到的先後才會一樣
+    const run = t > LENGTH && o.done === null && !o.stun ? G.v1 * clamp(t - Math.max(o.at, LENGTH), 0, 40) : 0;
+    const toP = run ? Math.max(o.toP, Math.min(o.toP + run, FINISH_P)) : o.toP;
+    o.p += (toP - o.p) * (1 - Math.pow(run ? 0.6 : 0.8, dt));
+    o.y += (arc(G, t - o.jump) - o.y) * (1 - Math.pow(0.5, dt));
+    return { m, x: o.x, p: o.p, y: o.y < 1 ? 0 : o.y, stun: o.stun, done: o.done, stars: o.stars };
+  });
+  const lead = [...all].sort((a, b) => b.p - a.p);
+
+  // 水在最下面；其他從遠到近畫，近的蓋住遠的；跳起來的人在最上面
+  const list = [];
+  for (const o of G.things) {
+    const y = cam - thingD(o, t);
+    if (y < top - 20 || y > bottom + 80) continue;
+    const flat = o.kind === "pond" || o.kind === "river";
+    list.push([flat ? -1e6 : y, () => drawThing(o, thingX(o, t), y, t, now)]);
+  }
+  for (const s of G.stars) {
+    const y = cam - s.d;
+    if (y > top - 30 && y < bottom + 30 && !P.got.has(s.id)) list.push([y, () => { shade(s.x, y + 3, 10, 4); text("⭐", s.x, y - 16 + Math.sin(now / 300 + s.id) * 3, 28); }]);
+  }
+  for (const p of all) {
+    const crown = t > 0 && all.length > 1 && lead[0] === p && p.p - lead[1].p > 4 && t < LENGTH;
+    const stand = t < 0 || p.done !== null && t > p.done + 40;
+    list.push([(p.y > 12 ? 1e5 : 0) + (p.m.id === me ? 2 : 0) - p.p, () => drawRunner(p.m, p.x, -p.p, p.y, { stun: p.stun, blink: p.blink, crown, stand }, (cam + p.p) / 11, now)]);
+    const chip = $("chips").querySelector(`[data-id="${p.m.id}"]`), label = `${FACES[p.m.f]}${p.stars}`;
+    if (chip && chip.textContent !== label) chip.textContent = label;
+  }
+  for (const [, draw] of list.sort((a, b) => a[0] - b[0])) draw();
+  $("fill").style.width = clamp((cam + mine.p) / G.finish, 0, 1) * 100 + "%";
+
+  sparks = sparks.filter(p => now - p.born < p.life);
+  for (const p of sparks) {
+    const f = (now - p.born) / p.life;
+    ctx.globalAlpha = 1 - f * f;
+    if (p.dust) { ctx.fillStyle = "#ffffff"; for (const d of [-1, 1]) { oval(p.x + d * (14 + f * 16), p.y - f * 6, 7 - f * 3, 5 - f * 3); ctx.fill(); } }
+    else text(p.text, p.x, p.y - p.up * f, p.size, "#d9480f", "#fff");
+    ctx.globalAlpha = 1;
+  }
+}
+
+try { $("name").value = localStorage.getItem("runnerName") || ""; if (localStorage.getItem("runnerMuted")) setMuted(true); } catch { /* 無痕模式 */ }
+try { const f = localStorage.getItem("runnerFace"); if (f !== null && validFace(Number(f))) myFace = Number(f); } catch { /* 無痕模式 */ }
+pickFace(myFace);
+goHome();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
