@@ -85,6 +85,13 @@ input { padding: 10px 12px; width: 100%; min-width: 0; user-select: text; -webki
 #pad svg { width: 56%; height: 56%; fill: var(--ink); }
 #pad .jump { margin-left: auto; width: calc(var(--size) * 1.25); font-size: calc(var(--size) * .36); font-weight: 900; }
 
+#swipe { position: fixed; inset: auto 0 0; display: none; pointer-events: none; height: calc(118px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); place-content: center; text-align: center; font-size: 19px; line-height: 1.5; font-weight: 800; opacity: .85; transition: opacity .8s; }
+@media (any-pointer: coarse) { #swipe:not([hidden]) { display: grid; } }
+@media (min-aspect-ratio: 1/1) { #swipe { right: auto; width: max-content; height: auto; margin: 0 0 14px 14px; padding: 4px 12px; font-size: 15px; background: var(--card); border-radius: 14px; } }
+#swipe.quiet { opacity: 0; }
+#controls { display: none; }
+@media (any-pointer: coarse) { #controls { display: grid; } }
+
 #banner { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); display: grid; text-align: center; background: var(--card); border: 4px solid var(--ink); border-radius: 24px; padding: 14px 30px; pointer-events: none; width: max-content; max-width: 92vw; }
 #banner b { font-size: 44px; line-height: 1.25; font-weight: 900; }
 #banner span { font-size: 21px; font-weight: 700; }
@@ -104,7 +111,7 @@ input { padding: 10px 12px; width: 100%; min-width: 0; user-select: text; -webki
   #lobby .faces button { font-size: 26px; }
   #players li span { font-size: 26px; }
   #lobby { grid-template-columns: 1fr 1fr; align-items: center; }
-  #lobby #players, #lobby .faces { grid-column: 1 / -1; }
+  #lobby #players, #lobby .faces, #lobby #start { grid-column: 1 / -1; }
   #pad { --size: min(22vh, 118px); padding-bottom: 4px; }
   #pad button { border-radius: 20px; }
   #pad .jump { width: calc(var(--size) * 1.9); }
@@ -132,6 +139,8 @@ input { padding: 10px 12px; width: 100%; min-width: 0; user-select: text; -webki
   <button type="button" tabindex="-1" data-key="right" aria-label="往右"><svg viewBox="0 0 24 24"><path d="M7 3v18l13-9z"/></svg></button>
   <button type="button" tabindex="-1" data-key="jump" class="jump">跳</button>
 </div>
+
+<div id="swipe" hidden><span>👈 左右滑：移動 👉</span><span>👆 往上滑或點一下：跳</span></div>
 
 <div id="banner" hidden><b id="bannerBig"></b><span id="bannerSmall"></span></div>
 
@@ -161,6 +170,10 @@ input { padding: 10px 12px; width: 100%; min-width: 0; user-select: text; -webki
     <div class="pick" role="group" aria-label="難度">
       <button type="button" data-easy="true"><span>🐢</span>慢慢來</button>
       <button type="button" data-easy="false"><span>🐇</span>快一點</button>
+    </div>
+    <div id="controls" class="pick" role="group" aria-label="操作方式（只改自己的）">
+      <button type="button" data-slide="true"><span>👆</span>用滑的</button>
+      <button type="button" data-slide="false"><span>🔘</span>用按鈕</button>
     </div>
     <button id="start" class="main" type="button">開始跑</button>
   </section>
@@ -652,7 +665,8 @@ function newRound() {
   // px、pp：上一幀的位置；got：拿過的星星；want：什麼時候按了跳；done：第幾幀過終點
   P = { t, x: startX(me), px: startX(me), p: START_P, pp: START_P, jump: -1e9, stun: -1e9, safe: t + SAFE, want: -1e9, got: new Set(), done: null,
     // extra：大星星的分數；gifts：每個禮物我看不看得到；boost：加速到第幾幀；hits：最近連撞幾次；lead：第一名的位置；last：我是不是最後
-    extra: 0, gifts: new Map(), boost: -1e9, hits: 0, hitAt: -1e9, bubble: false, lead: null, last: false };
+    extra: 0, gifts: new Map(), boost: -1e9, hits: 0, hitAt: -1e9, bubble: false, lead: null, last: false,
+    aim: null };                                // aim：手指滑到哪，角色就往哪跑
 }
 /** 往前算一幀。dir：-1 往左、0、1 往右 */
 function step(G, P, dir) {
@@ -783,7 +797,8 @@ function goHome(error) {
   $("enter").disabled = $("joinCode").disabled = false;
   $("error").textContent = error || "";
   $("home").hidden = $("menu").hidden = false;
-  $("lobby").hidden = $("result").hidden = $("hud").hidden = $("pad").hidden = true;
+  $("lobby").hidden = $("result").hidden = $("hud").hidden = true;
+  showControls();
   const c = urlCode();
   $("codeForm").hidden = !!c;
   $("enter").textContent = c ? "加入" : "開房間";
@@ -815,7 +830,8 @@ function applyRoom() {
   $("menu").hidden = R.phase === "play";
   $("lobby").hidden = R.phase !== "lobby";
   $("result").hidden = R.phase !== "result";
-  $("hud").hidden = $("pad").hidden = R.phase !== "play";
+  $("hud").hidden = R.phase !== "play";
+  showControls();
   if (R.phase === "play") {
     $("chips").replaceChildren(...R.members.map(m => {
       const chip = document.createElement("div");
@@ -827,6 +843,7 @@ function applyRoom() {
   } else {
     held.clear();
     fingers.clear();
+    slides.clear();
     if (R.phase === "result") showResult(R.result, phaseBefore !== "result");
     else showLobby();
   }
@@ -890,6 +907,7 @@ const fingers = new Map();      // 每根手指按著哪個按鈕
 const wantJump = () => { if (P) P.want = P.t; };
 let tap = { dir: 0, until: 0 };  // 很快地點一下也至少走 4 幀，不會沒反應
 function press(key) {
+  if (P && key !== "jump") P.aim = null;
   if (key === "jump") wantJump();
   else if (P) tap = { dir: key === "left" ? -1 : 1, until: P.t + 4 };
 }
@@ -897,6 +915,7 @@ function direction() {
   let left = false, right = false;
   for (const k of [...[...held].map(c => KEYS[c]), ...fingers.values()]) { if (k === "left") left = true; if (k === "right") right = true; }
   if (!left && !right && P.t < tap.until) return tap.dir;
+  if (!left && !right && P.aim !== null) return clamp((P.aim - P.x) / MOVE, -1, 1);     // 滑動和按鈕一樣快，才公平
   return right - left;
 }
 addEventListener("keydown", e => {
@@ -906,7 +925,52 @@ addEventListener("keydown", e => {
   held.add(e.code);
 });
 addEventListener("keyup", e => held.delete(e.code));
-addEventListener("blur", () => { held.clear(); fingers.clear(); showPad(); });
+addEventListener("blur", () => { held.clear(); fingers.clear(); slides.clear(); showPad(); });
+
+// ---- 滑動操作：左右滑就移動，往上滑或點一下就跳。每個人自己選，只影響自己的手機 ----
+const SLIDE_GAIN = 1.35;        // 手指滑 1，角色走多少；越大越靈敏
+const FLICK = 26, FLICK_MS = 160;       // 這麼短的時間內往上滑超過這麼多，就算跳
+const slides = new Map();       // 每根正在滑的手指
+let slideMode = true, zoom = 1; // zoom：畫面放大幾倍
+function showControls() {
+  const playing = !!R && R.phase === "play";
+  $("pad").hidden = !playing || slideMode;
+  $("swipe").hidden = !playing || !slideMode;
+}
+function setSlide(on) {
+  slideMode = on;
+  for (const b of document.querySelectorAll("[data-slide]")) b.setAttribute("aria-pressed", b.dataset.slide === String(on));
+  try { localStorage.setItem("runnerSlide", on ? "1" : "0"); } catch { /* 無痕模式 */ }
+  showControls();
+}
+for (const b of document.querySelectorAll("[data-slide]")) b.onclick = () => setSlide(b.dataset.slide === "true");
+
+function slideStart(e) {
+  const second = slides.size > 0;               // 一根手指在移動時，另一根點下去馬上跳
+  if (second) wantJump(); else P.aim = null;
+  slides.set(e.pointerId, { x: e.clientX, x0: e.clientX, y0: e.clientY, born: performance.now(), moved: second, back: 0, ready: true, trail: [] });
+}
+function slideMove(e, s) {
+  const now = performance.now(), dx = (e.clientX - s.x) / zoom * SLIDE_GAIN;
+  s.x = e.clientX;
+  if (Math.hypot(e.clientX - s.x0, e.clientY - s.y0) > 12) s.moved = true;
+  if (P.aim === null) P.aim = P.x;
+  if (dx * (P.aim - P.x) < 0) {                 // 忽然往回滑：不用等他跑完，馬上轉向
+    s.back += dx;
+    if (Math.abs(s.back) > 8) { P.aim = P.x + s.back; s.back = 0; }
+  } else { P.aim += dx; s.back = 0; }
+  P.aim = clamp(P.aim, MIN_X, MAX_X);
+
+  s.trail = s.trail.filter(q => now - q.t < FLICK_MS);
+  s.trail.push({ x: e.clientX, y: e.clientY, t: now });
+  const low = s.trail.reduce((a, b) => b.y > a.y ? b : a), up = low.y - e.clientY;
+  if (up < 8) s.ready = true;                   // 手指停下來或往下，才能再跳一次
+  else if (s.ready && up > FLICK && up > Math.abs(e.clientX - low.x) * 0.8) { s.ready = false; wantJump(); }
+}
+function slideEnd(e, s) {
+  slides.delete(e.pointerId);
+  if (e.type === "pointerup" && !s.moved && performance.now() - s.born < 260) wantJump();
+}
 
 const canvas = $("view"), ctx = canvas.getContext("2d");
 function showPad() { const on = new Set(fingers.values()); for (const b of $("pad").children) b.classList.toggle("on", on.has(b.dataset.key)); }
@@ -915,7 +979,8 @@ function keyUnder(e) {
   return b ? b.dataset.key : null;
 }
 addEventListener("pointerdown", e => {
-  if (!G || e.target.closest("#hud")) return;
+  if (!G || !P || e.target.closest("#hud")) return;
+  if (slideMode && e.pointerType !== "mouse") return slideStart(e);
   let key = keyUnder(e);
   // 沒按準：右半邊都算跳。滑鼠點哪裡都是跳
   if (!key && (e.pointerType === "mouse" || e.clientX > innerWidth * 0.55)) key = "jump";
@@ -925,12 +990,19 @@ addEventListener("pointerdown", e => {
   showPad();
 });
 addEventListener("pointermove", e => {          // 手指可以直接從左滑到右，滑出一點點也還算按著
+  const s = slides.get(e.pointerId);
+  if (s && P) return slideMove(e, s);
   const was = fingers.get(e.pointerId);
   if (was !== "left" && was !== "right") return;
   const key = keyUnder(e);
   if (key === "left" || key === "right") { fingers.set(e.pointerId, key); showPad(); }
 });
-for (const type of ["pointerup", "pointercancel"]) addEventListener(type, e => { fingers.delete(e.pointerId); showPad(); });
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, e => {
+  const s = slides.get(e.pointerId);
+  if (s) return slideEnd(e, s);
+  fingers.delete(e.pointerId);
+  showPad();
+});
 addEventListener("contextmenu", e => { if (G) e.preventDefault(); });
 
 // ================================================================ 音效與特效
@@ -1048,7 +1120,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function effect(what, kind, now) {
-  const x = P.x, y = arc(G, P.t - P.jump) * 0.42, add = (text, size, up) => sparks.push({ born: now, life: 700, x, y: -P.p - y - 60, text, size, up });
+  const x = P.x, y = arc(G, P.t - P.jump) * 0.42, add = (text, size, up) => sparks.push({ born: now, life: 700, x, y: -P.p - y - 74, text, size, up });
   if (what === "jump") tone([420, 620], 0.05, "sine", 0.06);
   if (what === "land") sparks.push({ born: now, life: 300, x, y: -P.p, dust: true });
   if (what === "star") { add("+1", 28, 40); tone([880, 1320], 0.06); }
@@ -1231,37 +1303,64 @@ function drawGift(g, y, now) {   // 只有自己看得到的禮物，後面有�
   if (g.kind === "big") text("+" + BIG_STAR, g.x + 24, y - up + 20, 22, "#d9480f", "#fff");
 }
 
+/** 小車，從後面看。顏色是玩家顏色。分兩次畫，角色才會坐在車子裡面 */
+function drawKart(c, roll, front) {
+  const box = (x, y, w, h, r, fill, line) => { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ink(fill, line); };
+  if (!front) {
+    for (const k of [-1, 1]) box(k * 20 - 5, -31, 10, 14, 4, "#4a4968", 2.5);      // 前輪
+    box(-19, -34, 38, 26, 9, c);                                                 // 車頭
+    return;
+  }
+  for (const k of [-1, 1]) {                    // 後輪，胎紋會轉
+    box(k * 25 - 6.5, -20, 13, 23, 5, "#4a4968");
+    ctx.strokeStyle = "#8b8aa8"; ctx.lineWidth = 2; ctx.lineCap = "butt"; ctx.beginPath();
+    for (let i = 0; i < 3; i++) { const y = -17 + ((roll * 6 + i * 6) % 18 + 18) % 18; ctx.moveTo(k * 25 - 4, y); ctx.lineTo(k * 25 + 4, y); }
+    ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(-21, -22); ctx.quadraticCurveTo(0, -15, 21, -22); ctx.lineTo(19, -4); ctx.quadraticCurveTo(18, 1, 13, 1); ctx.lineTo(-13, 1); ctx.quadraticCurveTo(-18, 1, -19, -4); ctx.closePath(); ink(c);
+  for (const k of [-1, 1]) { oval(k * 13, -10, 3.6, 3.6); ink("#ff5a4d", 2); }     // 車尾燈
+  box(-7, -9, 14, 7, 2.5, "#fffdf6", 2);                                          // 車牌
+}
+
 function drawRunner(m, x, ground, y, s, run, now) {
   const c = COLORS[m.id], air = y > 0, lift = y * 0.42, big = 1 + y / 330, small = 1 - y / 260;
   // 腳下的彩色圓圈是玩家顏色，也標出會落在哪裡；跳越高影子越小
-  oval(x, ground + 2, 27, 11); ctx.fillStyle = c + "59"; ctx.fill();
+  oval(x, ground + 1, 37, 13); ctx.fillStyle = c + "59"; ctx.fill();
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.stroke();
   ctx.strokeStyle = c; ctx.lineWidth = 3.5; ctx.stroke();
-  shade(x, ground + 2, 19 * small, 7 * small, 0.35);
+  shade(x, ground + 1, 30 * small, 9 * small, 0.35);
   if (s.boost) {                                // 加速：後面拖著風
     ctx.strokeStyle = "#ff9f1c"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.beginPath();
     for (const k of [-16, 0, 16]) { const n = (now / 6 + k * 9 + 200) % 26; ctx.moveTo(x + k, ground + 14 + n); ctx.lineTo(x + k, ground + 30 + n + (k ? 0 : 12)); }
     ctx.stroke();
   }
   const still = air || s.stand || s.stun;
-  const hop = still ? 0 : Math.abs(Math.sin(run)) * 5;            // 跑步：小彈跳加左右輕輕搖
-  const tilt = s.stun ? Math.sin(now / 70) * 0.18 : still ? 0 : Math.sin(run) * 0.12;
+  const hop = still ? 0 : Math.abs(Math.sin(run * 1.5)) * 1.8;    // 開車：輕輕震動，轉彎時車身往那邊歪
+  const tilt = s.stun ? Math.sin(now / 70) * 0.18 : (s.lean || 0) * 0.13;
+  if (!still && !s.boost) for (let i = 0; i < 2; i++) {           // 排氣管的小煙
+    const n = (now / 420 + i / 2) % 1;
+    ctx.globalAlpha = 0.6 * (1 - n);
+    oval(x + (i ? 7 : -7) * (1 + n), ground + 8 + n * 20, 3 + n * 5, 3 + n * 4); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.save();
   ctx.translate(x, ground - lift - hop);
   ctx.scale(big, big);
   if (s.blink && Math.floor(now / 90) % 2) ctx.globalAlpha = 0.45;
   ctx.save();
   ctx.rotate(tilt);
-  text(s.stun ? "😵" : FACES[m.f], 0, -25, 54);
+  drawKart(c, s.stand || s.stun ? 0 : run, false);
+  text(s.stun ? "😵" : FACES[m.f], 0, -41 - (still ? 0 : Math.abs(Math.sin(run)) * 1.5), 48);
+  drawKart(c, s.stand || s.stun ? 0 : run, true);
   ctx.restore();
   if (s.bubble) {                               // 泡泡保護
-    oval(0, -26, 35, 35); ctx.fillStyle = "#9fdcff4d"; ctx.fill();
+    oval(0, -31, 43, 43); ctx.fillStyle = "#9fdcff4d"; ctx.fill();
     ctx.strokeStyle = "#3f9be8"; ctx.lineWidth = 3; ctx.stroke();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(0, -26, 27, 3.5, 4.4); ctx.stroke();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.beginPath(); ctx.arc(0, -31, 35, 3.5, 4.4); ctx.stroke();
   }
-  if (s.crown) text("👑", 0, -61, 24);
+  if (s.crown) text("👑", 0, -74, 24);
   if (m.id === me) {
-    const ay = (s.crown ? -78 : -58) + Math.sin(now / 200) * 3;
+    const ay = (s.crown ? -91 : -72) + Math.sin(now / 200) * 3;
     ctx.fillStyle = c; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(-10, ay - 12); ctx.lineTo(10, ay - 12); ctx.lineTo(0, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
   }
@@ -1279,15 +1378,17 @@ function frame() {
     canvas.height = Math.round(sh * dpr);
   }
   // 直的賽道放中間。直拿手機時下面留給按鈕；橫拿時按鈕在兩邊，少看一點前面，人物才不會太小
-  const under = sh > sw ? $("pad").offsetHeight : 0;
+  const under = sh > sw ? $("pad").offsetHeight || $("swipe").offsetHeight : 0;
   const z = Math.min(sw / (W + 16), (sh - under) / (sh < 520 ? 500 : 660)), ox = (sw - W * z) / 2, oy = sh - under - 45 * z;
   const left = -ox / z, right = (sw - ox) / z, top = -oy / z, bottom = (sh - oy) / z;
+  zoom = z;
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * ox, dpr * oy);       // 原點：賽道左邊、p = 0 的地方
   if (!G || !R || !R.round || !P) return scenery(now / 25 % 2000, left, right, top, bottom);
 
   play(now);
   const t = gameTime(), cam = camera(G, t);
   announce(t);
+  $("swipe").classList.toggle("quiet", t > 480);        // 開跑 8 秒後，說明就收起來
   scenery(cam, left, right, top, bottom);
 
   const fy = cam - G.finish;                    // 終點線
@@ -1297,7 +1398,7 @@ function frame() {
   }
   // 自己：在兩次計算之間補位置，看起來才順。別人：用他起跳的時間算高度，網路慢也跳在對的地方
   const f = clamp(t - P.t, 0, 1);
-  const mine = { x: P.px + (P.x - P.px) * f, p: P.pp + (P.p - P.pp) * f, y: arc(G, t - P.jump), stun: t < P.stun, blink: t >= P.stun && t >= P.boost && t < P.safe && P.safe > 60 + SAFE, boost: t < P.boost, bubble: P.bubble, done: P.done, stars: starsOf(P) };
+  const mine = { x: P.px + (P.x - P.px) * f, p: P.pp + (P.p - P.pp) * f, y: arc(G, t - P.jump), stun: t < P.stun, blink: t >= P.stun && t >= P.boost && t < P.safe && P.safe > 60 + SAFE, boost: t < P.boost, bubble: P.bubble, done: P.done, stars: starsOf(P), lean: (P.x - P.px) / MOVE };
   const all = R.members.map(m => {
     if (m.id === me) return { m, ...mine };
     const o = others[m.id] || (others[m.id] = stranger(m.id));
@@ -1307,7 +1408,7 @@ function frame() {
     const toP = run ? Math.max(o.toP, Math.min(o.toP + run, FINISH_P)) : o.toP;
     o.p += (toP - o.p) * (1 - Math.pow(run ? 0.6 : 0.8, dt));
     o.y += (arc(G, t - o.jump) - o.y) * (1 - Math.pow(0.5, dt));
-    return { m, x: o.x, p: o.p, y: o.y < 1 ? 0 : o.y, stun: o.stun, boost: o.boost, bubble: o.bubble, done: o.done, stars: o.stars };
+    return { m, x: o.x, p: o.p, y: o.y < 1 ? 0 : o.y, stun: o.stun, boost: o.boost, bubble: o.bubble, done: o.done, stars: o.stars, lean: clamp((o.to - o.x) / 20, -1, 1) };
   });
   const lead = [...all].sort((a, b) => b.p - a.p);
 
@@ -1330,7 +1431,7 @@ function frame() {
   for (const p of all) {
     const crown = t > 0 && all.length > 1 && lead[0] === p && p.p - lead[1].p > 4 && t < LENGTH;
     const stand = t < 0 || p.done !== null && t > p.done + 40;
-    list.push([(p.y > 12 ? 1e5 : 0) + (p.m.id === me ? 2 : 0) - p.p, () => drawRunner(p.m, p.x, -p.p, p.y, { stun: p.stun, blink: p.blink, boost: p.boost, bubble: p.bubble, crown, stand }, (cam + p.p) / 18, now)]);
+    list.push([(p.y > 12 ? 1e5 : 0) + (p.m.id === me ? 2 : 0) - p.p, () => drawRunner(p.m, p.x, -p.p, p.y, { stun: p.stun, blink: p.blink, boost: p.boost, bubble: p.bubble, crown, stand, lean: p.lean }, (cam + p.p) / 18, now)]);
     const chip = $("chips").querySelector(`[data-id="${p.m.id}"]`), label = `${FACES[p.m.f]}${p.stars}`;
     if (chip && chip.textContent !== label) chip.textContent = label;
   }
@@ -1349,6 +1450,8 @@ function frame() {
 
 try { $("name").value = localStorage.getItem("runnerName") || ""; if (localStorage.getItem("runnerMuted")) setMuted(true); } catch { /* 無痕模式 */ }
 try { const f = localStorage.getItem("runnerFace"); if (f !== null && validFace(Number(f))) myFace = Number(f); } catch { /* 無痕模式 */ }
+try { if (localStorage.getItem("runnerSlide") === "0") slideMode = false; } catch { /* 無痕模式 */ }
+setSlide(slideMode);
 pickFace(myFace);
 goHome();
 requestAnimationFrame(frame);
